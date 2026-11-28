@@ -36,6 +36,17 @@ test('no separator, a one-row footer or a tiny width: nothing changes', async ()
   expect(wrapStatus('aaaa | bbbb', 5, 5)).toBe(null)
 })
 
+test('with two rows allowed, everything after the first break stays on the last row', async () => {
+  // Hàng 1 "model opus" (10 cột) + " | D:\\code\\demo main" = 30 > 20 nên ngắt; đã tới hàng cuối
+  // nên năm đoạn còn lại nằm chung, giữ " | ", để engine cắt ở mép.
+  const line = 'model opus | D:\\code\\demo main | ctx 45% | cache 96% | 5h 30% | $1.20'
+  expect(wrapStatus(line, 20, 2)).toBe('model opus' + E + '[0m\nD:\\code\\demo main | ctx 45% | cache 96% | 5h 30% | $1.20')
+})
+
+test('lines already in the text count toward the row limit', async () => {
+  expect(wrapStatus('first\nmodel opus | D:\\code\\demo main', 20, 2)).toBe(null)
+})
+
 test('" · " also separates, and each line of a two-line output wraps on its own', async () => {
   const out = wrapStatus('short\nalpha · beta · gamma', 12, 5)
   expect(out).toBe('short\nalpha · beta' + E + '[0m\ngamma')

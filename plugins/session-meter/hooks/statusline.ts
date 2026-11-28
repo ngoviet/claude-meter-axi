@@ -55,12 +55,12 @@ export const wrapStatus = (text: string, columns: number, maxRows: number): stri
       out.push(line)
       continue
     }
-    changed = true
     let row = parts[0] ?? ''
     for (let i = 1; i < parts.length; i++) {
       const joined = row + (seps[i - 1] ?? ' ') + (parts[i] ?? '')
-      if (widthOf(joined) <= columns) row = joined
+      if (widthOf(joined) <= columns || out.length >= maxRows - 1) row = joined
       else {
+        changed = true
         out.push(row + RESET)
         row = parts[i] ?? ''
       }
