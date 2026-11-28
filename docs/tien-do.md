@@ -43,8 +43,8 @@ Repo này viết lại từ đầu hai mod của `ngoviet/claude-kit-axi` (sessi
 
 - [x] Repo https://github.com/ngoviet/claude-meter-axi (public), PR https://github.com/ngoviet/claude-meter-axi/pull/1, CI xanh 28/11 (check 48/48, check-mod 358 bản vẽ 0 lỗi cứng, readme).
 - [x] 28/11 16:25: chủ duyệt merge, chuyển mod, archive để sau. Đã đổi `~/.claude/settings.json` (sao lưu `settings.json.bak-session-meter-20261128-162539`): `CLAUDE_CODE_PLUGIN_DIRS` chỉ còn `D:/code/claude-meter-axi/plugins/session-meter`, `pluginConfigs.session-meter` = vi, 1h, minutes; bỏ khoá của hai mod cũ. `claude plugin list` báo `session-meter@inline ✔ loaded`.
-- [ ] Merge PR #1: lớp quyền chặn agent, chủ tự merge.
-- [ ] Sau khi chủ mở phiên mới (mod mới tạo tệp store `session-meter_inline-*.json`): `py -3.12 tools/migrate_store.py` xem trước rồi `--write`.
+- [x] 28/11 17:20: PR #1 qua no-mistakes (review 0 phát hiện, test đạt, CI xanh) rồi merge vào main (`b99bfe2`). CI trên main xanh.
+- [x] 28/11 18:20: `migrate_store.py --write` đã chạy: 12 ngày /spend (17–28/11; ngày 28 được cộng) và `lim:five_hour` sang `session-meter_inline-87de88d43a22.json`, sao lưu `.bak-20261128182045`, có khoá `migrated:session-band`. Các phiên mở trước 16:25 vẫn chạy mod cũ và ghi tiếp vào tệp session-band; phần chi phí ghi sau 18:20 ở đó không được chuyển (script từ chối chạy lại).
 - [ ] Việc cũ (giữ để tra): đổi settings.json (gỡ `session-band` + `agents-panel`, nạp `session-meter`, chuyển `pluginConfigs`: language vi, cacheTtl 1h, countdown minutes); chạy `migrate_store.py --write` sau khi mod mới đã tạo tệp store, chạy một lượt rồi đọc lại tệp store xem khoá đã chuyển còn không; archive repo cũ.
 - [ ] Chưa kiểm: dựng notifier trên Mac; mod chạy trong phiên thật.
 
