@@ -1,0 +1,131 @@
+{
+  "name": "session-meter",
+  "version": "1.0.0",
+  "description": "A meter for Claude Code: band above the prompt (turn, speed, cost, cache countdown, plan limits, subagent share, context), a live Agents panel, a cost line under each Agent call, /token and /spend.",
+  "author": {
+    "name": "Ngô Đức Việt",
+    "url": "https://github.com/ngoviet"
+  },
+  "homepage": "https://github.com/ngoviet/claude-meter-axi",
+  "repository": "https://github.com/ngoviet/claude-meter-axi",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "auto follows the Claude Code language setting, then the system locale; en, vi, ru or he (Hebrew, right to left)",
+      "default": "auto",
+      "options": [
+        "auto",
+        "en",
+        "vi",
+        "ru",
+        "he"
+      ]
+    },
+    "band": {
+      "type": "string",
+      "title": "Band above the prompt",
+      "description": "on: show the band; off: hide it (the panel and commands still work)",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "panel": {
+      "type": "string",
+      "title": "Agents panel",
+      "description": "auto: open when the first subagent of the session starts; manual: only with /hud panel; off: never",
+      "default": "auto",
+      "options": [
+        "auto",
+        "manual",
+        "off"
+      ]
+    },
+    "rowCost": {
+      "type": "string",
+      "title": "Line under each Agent call",
+      "description": "on: model, tokens, estimated cost and time of that subagent under its Agent call; off: none",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "cacheTtl": {
+      "type": "string",
+      "title": "Main-thread prompt cache lifetime",
+      "description": "1h: what Claude Code writes on a subscription; 5m: API-key sessions",
+      "default": "1h",
+      "options": [
+        "1h",
+        "5m"
+      ]
+    },
+    "countdown": {
+      "type": "string",
+      "title": "Cache countdown",
+      "description": "minutes: whole minutes until the last 10 (fewer redraws); seconds: mm:ss all the time",
+      "default": "minutes",
+      "options": [
+        "minutes",
+        "seconds"
+      ]
+    },
+    "limits": {
+      "type": "string",
+      "title": "Plan limits on the band",
+      "description": "on: 5-hour and weekly use with a fill forecast; off: hidden",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "agentShare": {
+      "type": "string",
+      "title": "Subagent share on the band",
+      "description": "on: the part of the session cost spent by subagents (estimate); off: hidden",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "alerts": {
+      "type": "string",
+      "title": "Threshold alerts",
+      "description": "on: one alert per threshold (context 70/85%, plan limit 80/95%, budget 75/100%); off: none",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
+    },
+    "budgetUsd": {
+      "type": "string",
+      "title": "Session budget (USD)",
+      "description": "Alert at 75% and 100% of this session cost; empty for none",
+      "default": ""
+    },
+    "utcOffset": {
+      "type": "string",
+      "title": "UTC offset for /spend days (hours)",
+      "description": "auto: the runtime's time zone; or a number such as 7",
+      "default": "auto"
+    },
+    "subagentCacheTtl": {
+      "type": "string",
+      "title": "Subagent cache-write price",
+      "description": "5m: 1.25x input (what subagents write); 1h: 2x input",
+      "default": "5m",
+      "options": [
+        "5m",
+        "1h"
+      ]
+    }
+  }
+}

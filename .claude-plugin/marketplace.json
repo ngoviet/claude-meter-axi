@@ -1,0 +1,13 @@
+{
+  "name": "claude-meter-axi",
+  "description": "session-meter: a band above the Claude Code prompt (turn, speed, cost, cache countdown, plan limits, subagent share, context), a live Agents panel, /token and /spend.",
+  "owner": {
+    "name": "Ngô Đức Việt"
+  },
+  "plugins": [
+    {
+      "name": "session-meter",
+      "source": "./plugins/session-meter"
+    }
+  ]
+}
