@@ -28,6 +28,8 @@ export const OPT = {
   utcOffsetH: null as number | null,
   /** Hệ số giá ghi cache của subagent so với giá input. */
   agentWriteMult: 1.25,
+  /** Ngắt status line thành nhiều dòng khi dài hơn bề ngang terminal. */
+  isStatusWrapOn: true,
 }
 
 const LANGS: readonly string[] = ['en', 'vi', 'ru', 'he']
@@ -54,4 +56,5 @@ export const readOptions = (o: Record<string, unknown>): void => {
   const off = Number(o.utcOffset)
   OPT.utcOffsetH = o.utcOffset === undefined || o.utcOffset === '' || o.utcOffset === 'auto' || !Number.isFinite(off) ? null : off
   OPT.agentWriteMult = o.subagentCacheTtl === '1h' ? 2 : 1.25
+  OPT.isStatusWrapOn = o.statusWrap !== 'off'
 }

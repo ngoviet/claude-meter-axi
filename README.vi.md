@@ -107,6 +107,7 @@ Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để �
 | `budgetUsd` | một số, hoặc để trống | trống |
 | `utcOffset` | auto, hoặc số giờ như 7 | auto |
 | `subagentCacheTtl` | 5m, 1h | 5m |
+| `statusWrap` | on, off | on |
 
 ## Cách hoạt động
 
@@ -115,6 +116,9 @@ Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để �
 - **Chi phí:** chi phí lượt và phiên lấy từ sổ chi phí của chính Claude Code. Chi phí subagent và phần của subagent
   là ước tính theo số token và giá niêm yết. Engine chỉ báo một số ghi cache, không tách loại 5 phút với 1 giờ, nên
   giá ghi cache theo `cacheTtl` và `subagentCacheTtl`.
+- **Xuống dòng cho status line:** lệnh `statusLine` không được báo terminal rộng bao nhiêu nên dòng của nó bị cắt ở
+  mép. Khi dòng dài hơn bề ngang, mod ngắt nó ở ` | ` hoặc ` · ` thành nhiều dòng, nhiều nhất bằng số dòng chân trang
+  cho phép. Dòng vừa, hoặc không có dấu phân cách, giữ nguyên.
 - **Đếm ngược cache:** cache hết hạn sau một TTL tính từ lúc request cuối của luồng chính bắt đầu, không phải lúc nó
   xong.
 - **Hạn mức gói:** Claude Code chỉ đổi số hạn mức của một phiên khi phiên đó nhận phản hồi. Mod giữ số đọc mới nhất
@@ -137,7 +141,7 @@ Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để �
 bash tools/check.sh
 ```
 
-Script chạy `claude plugin validate`, `claude plugin test` (48 test) và `tsc`. CI chạy cùng các bước đó, thêm
+Script chạy `claude plugin validate`, `claude plugin test` (60 test) và `tsc`. CI chạy cùng các bước đó, thêm
 `design-kit check-mod --strict` để kiểm tương phản, tràn dòng và cỡ chữ trên terminal và desktop.
 
 <!-- support:start -->

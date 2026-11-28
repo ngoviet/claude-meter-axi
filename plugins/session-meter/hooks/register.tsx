@@ -5,6 +5,7 @@
 //   notify.ts  E: thông báo        cache.ts   đếm ngược cache     art.ts     hình vẽ
 //   band.tsx   thanh               panel.tsx  khung Agents        row.tsx    F: dòng dưới Agent
 //   hud.ts     lệnh /hud           initial.ts giá trị đầu của state
+//   statusline.ts  xuống dòng cho status line khi terminal hẹp
 import type { Register } from 'claude-code'
 
 /**
@@ -33,6 +34,7 @@ import { agentEnded, agentRequest, agentStarted, beginTurn, noteMainRequest, not
 import { OPT, PANE_ID, readOptions } from './opts'
 import { autoOpenPanel, drawPanel } from './panel'
 import { drawAgentRow } from './row'
+import { drawStatusLine } from './statusline'
 import { KEEP_DAYS, saveSpend, spendReport, unsaved } from './spend'
 import { pickLanguage } from './text'
 import { countRequest, tokenCommand } from './token'
@@ -161,4 +163,5 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => drawBand($, e, next))
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, ($, e) => drawPanel($, e))
   on('ui.render', { component: 'ToolUse' }, ($, e, next) => drawAgentRow($, e, next))
+  on('ui.render', { component: 'StatusLine' }, ($, e, next) => drawStatusLine($, e, next))
 }
