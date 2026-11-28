@@ -46,7 +46,9 @@ Repo này viết lại từ đầu hai mod của `ngoviet/claude-kit-axi` (sessi
 - [x] 28/11 17:20: PR #1 qua no-mistakes (review 0 phát hiện, test đạt, CI xanh) rồi merge vào main (`b99bfe2`). CI trên main xanh.
 - [x] 28/11 18:20: `migrate_store.py --write` đã chạy: 12 ngày /spend (17–28/11; ngày 28 được cộng) và `lim:five_hour` sang `session-meter_inline-87de88d43a22.json`, sao lưu `.bak-20261128182045`, có khoá `migrated:session-band`. Các phiên mở trước 16:25 vẫn chạy mod cũ và ghi tiếp vào tệp session-band; phần chi phí ghi sau 18:20 ở đó không được chuyển (script từ chối chạy lại).
 - [ ] Việc cũ (giữ để tra): đổi settings.json (gỡ `session-band` + `agents-panel`, nạp `session-meter`, chuyển `pluginConfigs`: language vi, cacheTtl 1h, countdown minutes); chạy `migrate_store.py --write` sau khi mod mới đã tạo tệp store, chạy một lượt rồi đọc lại tệp store xem khoá đã chuyển còn không; archive repo cũ.
-- [ ] Chưa kiểm: dựng notifier trên Mac; mod chạy trong phiên thật.
+- [x] 28/11 21:10: README của `ngoviet/claude-kit-axi` có dòng báo đã chuyển sang repo này (`d888096`), repo cũ đã archive (chỉ đọc, bỏ archive được). Thư mục `D:\code\claude-kit-axi` vẫn giữ: phiên mở trước 16:25 còn nạp mod cũ từ đó.
+- [x] Mod chạy trong phiên thật: store `session-meter_inline-*.json` được tạo và ghi tiếp sau khi chuyển dữ liệu.
+- [ ] Chưa kiểm: dựng notifier trên Mac.
 
 ## Lệnh
 
