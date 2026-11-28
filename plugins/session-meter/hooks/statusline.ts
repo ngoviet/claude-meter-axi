@@ -37,7 +37,9 @@ export const wrapStatus = (text: string, columns: number, maxRows: number): stri
   if (columns < 10 || maxRows < 2) return null
   const out: string[] = []
   let changed = false
-  for (const line of text.split('\n')) {
+  const lines = text.split('\n')
+  for (const [k, line] of lines.entries()) {
+    const lastRow = maxRows - (lines.length - k)
     if (widthOf(line) <= columns) {
       out.push(line)
       continue
@@ -58,7 +60,7 @@ export const wrapStatus = (text: string, columns: number, maxRows: number): stri
     let row = parts[0] ?? ''
     for (let i = 1; i < parts.length; i++) {
       const joined = row + (seps[i - 1] ?? ' ') + (parts[i] ?? '')
-      if (widthOf(joined) <= columns || out.length >= maxRows - 1) row = joined
+      if (widthOf(joined) <= columns || out.length >= lastRow) row = joined
       else {
         changed = true
         out.push(row + RESET)

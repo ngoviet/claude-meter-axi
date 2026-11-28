@@ -47,6 +47,13 @@ test('lines already in the text count toward the row limit', async () => {
   expect(wrapStatus('first\nmodel opus | D:\\code\\demo main', 20, 2)).toBe(null)
 })
 
+test('lines after a long line keep their rows within the limit', async () => {
+  // Hai dòng gốc, maxRows 2: không còn hàng dư để ngắt dòng đầu.
+  expect(wrapStatus('alpha · beta · gamma\nshort', 12, 2)).toBe(null)
+  // maxRows 3 chừa một hàng cho "short": dòng đầu chỉ ngắt một lần, "gamma · delta" (13 cột) để engine cắt.
+  expect(wrapStatus('alpha · beta · gamma · delta\nshort', 12, 3)).toBe('alpha · beta' + E + '[0m\ngamma · delta\nshort')
+})
+
 test('" · " also separates, and each line of a two-line output wraps on its own', async () => {
   const out = wrapStatus('short\nalpha · beta · gamma', 12, 5)
   expect(out).toBe('short\nalpha · beta' + E + '[0m\ngamma')
