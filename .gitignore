@@ -1,0 +1,5 @@
+.design-kit/
+.folio/
+node_modules/
+plugins/session-meter/notifier/build/
+plugins/session-meter/.claude-plugin/types/
