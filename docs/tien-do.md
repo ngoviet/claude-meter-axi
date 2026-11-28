@@ -41,7 +41,7 @@ Repo này viết lại từ đầu hai mod của `ngoviet/claude-kit-axi` (sessi
 
 ## Còn lại
 
-- [ ] Tạo repo GitHub public, push nhánh `viet-lai-v1`, mở PR, kiểm CI xanh.
+- [x] Repo https://github.com/ngoviet/claude-meter-axi (public), PR https://github.com/ngoviet/claude-meter-axi/pull/1, CI xanh 28/11 (check 48/48, check-mod 358 bản vẽ 0 lỗi cứng, readme).
 - [ ] Hỏi chủ: merge PR; đổi settings.json (gỡ `session-band` + `agents-panel`, nạp `session-meter`, chuyển `pluginConfigs`: language vi, cacheTtl 1h, countdown minutes); chạy `migrate_store.py --write` sau khi mod mới đã tạo tệp store, chạy một lượt rồi đọc lại tệp store xem khoá đã chuyển còn không; archive repo cũ.
 - [ ] Chưa kiểm: dựng notifier trên Mac; mod chạy trong phiên thật.
 
