@@ -144,7 +144,7 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 bash tools/check.sh
 ```
 
-The script runs `claude plugin validate`, `claude plugin test` (48 tests) and `tsc`. CI runs the same checks, plus
+The script runs `claude plugin validate`, `claude plugin test` (60 tests) and `tsc`. CI runs the same checks, plus
 `design-kit check-mod --strict` for contrast, overflow and text size on the terminal and the desktop.
 
 <!-- support:start -->

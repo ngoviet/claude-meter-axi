@@ -141,7 +141,7 @@ Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để �
 bash tools/check.sh
 ```
 
-Script chạy `claude plugin validate`, `claude plugin test` (48 test) và `tsc`. CI chạy cùng các bước đó, thêm
+Script chạy `claude plugin validate`, `claude plugin test` (60 test) và `tsc`. CI chạy cùng các bước đó, thêm
 `design-kit check-mod --strict` để kiểm tương phản, tràn dòng và cỡ chữ trên terminal và desktop.
 
 <!-- support:start -->
