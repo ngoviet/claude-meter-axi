@@ -1,0 +1,60 @@
+# CI cho repo public (GitHub Actions). Hai job chạy song song:
+# - check: `bash tools/check.sh` (claude plugin validate + test; tsc tự bỏ qua vì CI không có tệp kiểu của engine).
+# - check-mod: giao diện của mod bằng `design-kit check-mod --strict` (repo ngoviet/design-kit, ghim theo commit).
+# `claude plugin validate/test` chạy mod tại chỗ, không gọi model: không cần đăng nhập hay khoá API.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.332
+  DISABLE_AUTOUPDATER: "1"
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+      - run: claude --version
+      - run: bash tools/check.sh
+      - run: python3 tools/migrate_store.py --help || [ $? -eq 2 ]
+
+  check-mod:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble
+    env:
+      DESIGN_KIT_REF: 2bb69d8c00a135e230369e77c78fc5b16fe6907c
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: ngoviet/design-kit
+          ref: ${{ env.DESIGN_KIT_REF }}
+          path: .ci/design-kit
+      - name: install
+        run: |
+          npm install -g --no-audit --no-fund "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+          cd .ci/design-kit && npm ci --no-audit --no-fund
+      - name: check-mod
+        run: node .ci/design-kit/dist/bin/design-kit.js check-mod plugins/session-meter --pane-id session-meter-agents --strict
+      - name: screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: check-mod-shots
+          path: .design-kit/shots/
+          if-no-files-found: ignore
+          retention-days: 14
