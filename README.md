@@ -110,6 +110,7 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 | `budgetUsd` | a number, or empty | empty |
 | `utcOffset` | auto, or hours such as 7 | auto |
 | `subagentCacheTtl` | 5m, 1h | 5m |
+| `statusWrap` | on, off | on |
 
 ## How it works
 
@@ -119,6 +120,9 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 - **Costs:** the turn and session cost come from Claude Code's own cost ledger. Subagent costs and the subagent share
   are estimated from token counts and list prices. The engine reports one cache write figure and does not split
   5-minute from 1-hour writes, so the write price follows `cacheTtl` and `subagentCacheTtl`.
+- **Status line wrap:** a `statusLine` command is not told how wide the terminal is, so its line is cut at the
+  edge. When the line is wider than the terminal, the mod breaks it at ` | ` or ` · ` into more rows, as many as the
+  footer allows. A line that fits, or one with no separator, is left as it is.
 - **Cache countdown:** the cache expires one TTL after the last main-thread request started, not after it ended.
 - **Plan limits:** Claude Code updates a session's limits only when that session gets a response. The mod keeps the
   newest reading of all sessions in its store, so an idle session still shows what another session just saw. A

@@ -126,6 +126,16 @@
         "5m",
         "1h"
       ]
+    },
+    "statusWrap": {
+      "type": "string",
+      "title": "Wrap the status line",
+      "description": "on: when the status line is wider than the terminal, break it at \" | \" or \" · \" into more rows (up to what the footer allows); off: leave it to be cut at the edge",
+      "default": "on",
+      "options": [
+        "on",
+        "off"
+      ]
     }
   }
 }
