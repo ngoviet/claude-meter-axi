@@ -44,6 +44,9 @@ export async function saveSpend($: EngineInterface): Promise<void> {
     const project = await projectName($)
     for (let i = 0; i < TRIES && !isSaved; i++) {
       const held = await $.store.get(key, { isVersioned: true })
+      // Engine trước 2.1.336 có thể bỏ qua isVersioned và trả thẳng giá trị đã lưu. Ghi tiếp
+      // sẽ đè mất tổng của ngày, nên dừng ở đây; số tiền được giữ lại.
+      if (typeof held?.version !== 'number') break
       const day = (held.value as Day | undefined) ?? { usd: 0, projects: {} }
       const projects = { ...day.projects, [project]: cents4((day.projects[project] ?? 0) + amount) }
       isSaved = (await $.store.set(key, { usd: cents4(day.usd + amount), projects }, { ifVersion: held.version })).isSet

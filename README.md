@@ -48,7 +48,7 @@ new implementation: one mod instead of two, one ledger for every figure, and new
 
 ## Requirements
 
-- Claude Code 2.1.332 or later, in a terminal or the desktop app.
+- Claude Code 2.1.336 or later, in a terminal or the desktop app.
 - Do not load session-meter together with `session-band` or `agents-panel` (from claude-kit or claude-kit-axi):
   the band and the panel would be drawn twice.
 

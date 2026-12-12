@@ -58,6 +58,8 @@ Repo này viết lại từ đầu hai mod của `ngoviet/claude-kit-axi` (sessi
 - [x] Đầu lượt nhận bản đọc sổ cũ làm /spend tính hai lần; cảnh báo bị lặp khi hook chạy chồng.
 - [x] `tools/check.sh` thoát 1 trên mã sạch vì chọn thư mục kiểu đã rỗng.
 - Đã tái hiện từng lỗi bằng test trước khi sửa (7 test trượt trên mã cũ). Tổng 68/68.
+- Ghi theo phiên bản khoá cần Claude Code mới hơn 2.1.332 (CI trượt 10 test ở bản đó, và bản đó sẽ ghi đè tổng ngày).
+  Mức tối thiểu nay là 2.1.336, bản thấp nhất đã chạy 68/68; CI ghim bản này. 2.1.333–335 chưa thử.
 - [ ] Chưa kiểm trong phiên thật: `$.session.repo()` trả gì bên trong worktree tạm của no-mistakes (test giả lập cả hai dạng).
 - Khung Agents vẽ ở engine thử: 2 ms (10 agent), 23 ms (200 agent, mức tối đa); không cần tối ưu.
 

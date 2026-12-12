@@ -46,7 +46,7 @@ mod thay cho hai, một sổ số liệu cho mọi con số, và hình vẽ mớ
 
 ## Yêu cầu
 
-- Claude Code 2.1.332 trở lên, trong terminal hoặc desktop app.
+- Claude Code 2.1.336 trở lên, trong terminal hoặc desktop app.
 - Không nạp session-meter cùng `session-band` hay `agents-panel` (của claude-kit hoặc claude-kit-axi): thanh và
   khung sẽ bị vẽ hai lần.
 
