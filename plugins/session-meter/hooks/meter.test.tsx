@@ -30,12 +30,14 @@ type World = {
   holdUsage: (() => Promise<void>) | null
   cwd: string
   root: string
-  repo: { root: string; remote: string | null } | null
+  /** Trả lời vcs.detect theo đường dẫn được hỏi: bản làm việc chứa nó, hay null. */
+  detect: (path: string) => Copy | null
 }
+type Copy = { root: string; mainRoot?: string | null; remote: string | null }
 
 async function boot($: Engine, on: On, seed: Partial<World> = {}) {
   const clock = mock.clock(on, { now: T0 })
-  const w: World = { usd: 0, context: 5, startedAt: T0, limits: [], usage: null, stream: null, notifyChannel: 'client', toasts: [], notes: [], store: {}, race: null, failSets: 0, holdUsage: null, cwd: 'D:\\code\\demo', root: 'D:\\code\\demo', repo: null, ...seed }
+  const w: World = { usd: 0, context: 5, startedAt: T0, limits: [], usage: null, stream: null, notifyChannel: 'client', toasts: [], notes: [], store: {}, race: null, failSets: 0, holdUsage: null, cwd: 'D:\\code\\demo', root: 'D:\\code\\demo', detect: () => null, ...seed }
   // Lõi là store trong bộ nhớ của engine (mock.store, đăng ký bên dưới), nên phiên bản khoá chạy
   // như thật. w.store giữ giá trị để test đọc và sửa.
   let overtaken: string | null = null
@@ -73,7 +75,10 @@ async function boot($: Engine, on: On, seed: Partial<World> = {}) {
   on('session.start', () => ({ cwd: 'D:\\code\\demo' }) as never)
   on('session.cwd', () => ({ value: w.cwd }) as never)
   on('session.root', () => ({ value: w.root }) as never)
-  on('session.repo', () => ({ value: w.repo }) as never)
+  on('vcs.detect', (_, e) => {
+    const copy = w.detect((e as { path: string }).path)
+    return (copy && { vcs: 'git', mainRoot: null, revision: null, branch: null, defaultBranch: null, ...copy }) as never
+  })
   on('command.register', () => ({ value: undefined }) as never)
   on('fs.exists', () => ({ value: false }) as never)
   on('session.usage', async () => {
@@ -496,19 +501,33 @@ const spent = async ($: Engine, w: World, usd: number) => {
 
 test('C: a shell cd or a worktree does not split a project', { options: { utcOffset: '7' } }, async ($, on) => {
   const tree = 'D:\\code\\demo\\.claude\\worktrees\\goofy-1'
-  const { w } = await boot($, on, { cwd: tree + '\\bin', root: tree, repo: { root: 'D:\\code\\demo', remote: 'https://github.com/o/other-name.git' } })
+  const detect = () => ({ root: tree, mainRoot: 'D:\\code\\demo', remote: 'https://github.com/o/other-name.git' })
+  const { w } = await boot($, on, { cwd: tree + '\\bin', root: tree, detect })
   await spent($, w, 0.5)
   expect(await run($, 'spend', '1')).toContain('demo $0.50')
 })
 
 test('C: a bare pipeline repository is named after its remote', { options: { utcOffset: '7' } }, async ($, on) => {
-  const { w } = await boot($, on, { repo: { root: 'C:/u/.no-mistakes/repos/0a1b2c3d4e5f.git', remote: 'https://github.com/o/claude-meter-axi.git' } })
+  // Worktree tạm của kho trần: mainRoot là kho x.git, hoặc null (khi đó chỉ còn mã ULID).
+  const tree = 'C:/u/.no-mistakes/worktrees/2186/01ARZ3NDEKTSV4RRFFQ69G5FAV'
+  const bareRepo = 'C:/u/.no-mistakes/repos/0a1b2c3d4e5f.git'
+  const { w } = await boot($, on, { root: tree, detect: () => ({ root: tree, mainRoot: bareRepo, remote: 'https://github.com/o/claude-meter-axi.git' }) })
   await spent($, w, 0.5)
-  w.repo = { root: 'C:/u/.no-mistakes/worktrees/2186/01ARZ3NDEKTSV4RRFFQ69G5FAV', remote: 'git@github.com:o/second-repo.git' }
+  w.detect = () => ({ root: tree, remote: 'git@github.com:o/second-repo.git' })
   await spent($, w, 0.75)
+  w.detect = () => ({ root: tree, mainRoot: bareRepo, remote: 'D:/code/local-clone/.git' })
+  await spent($, w, 0.85)
   const text = await run($, 'spend', '1')
   expect(text).toContain('claude-meter-axi $0.50')
   expect(text).toContain('second-repo $0.25')
+  expect(text).toContain('local-clone $0.10')
+})
+
+test('C: a shell cd into another repository does not move the spend there', { options: { utcOffset: '7' } }, async ($, on) => {
+  const detect = (path: string) => ({ root: path.startsWith('D:\\code\\other') ? 'D:\\code\\other' : 'D:\\code\\demo', remote: null })
+  const { w } = await boot($, on, { cwd: 'D:\\code\\other\\src', detect })
+  await spent($, w, 0.5)
+  expect(await run($, 'spend', '1')).toContain('demo $0.50')
 })
 
 test('C: outside a repository the project is the session root, not the shell folder', { options: { utcOffset: '7' } }, async ($, on) => {

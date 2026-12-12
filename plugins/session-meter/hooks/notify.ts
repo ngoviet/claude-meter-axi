@@ -7,19 +7,19 @@ const lastPart = (path: string): string | undefined => path.split(/[\\/]+/).filt
 
 /** Tên thư mục do máy đặt: kho trần (x.git) hay mã ULID của bản làm việc tạm. */
 const MACHINE_NAME = /\.git$|^[0-9A-HJKMNP-TV-Z]{26}$/
-const bare = (name: string | undefined): string | undefined => name?.replace(/\.git$/, '')
+const bare = (path: string): string => path.replace(/\.git$/, '')
 
 /**
- * Tên dự án cho /spend và tiêu đề thông báo: thư mục gốc của kho git (worktree tính về kho
- * chính), ngoài kho thì thư mục gốc của phiên. Không lấy cwd trước: lệnh cd trong shell dời
- * cwd, nên một dự án bị tách thành nhiều tên.
+ * Tên dự án cho /spend và tiêu đề thông báo: thư mục của kho git chứa gốc phiên (worktree tính
+ * về kho chính), ngoài kho thì chính gốc phiên. Hỏi theo gốc phiên chứ không theo cwd: lệnh cd
+ * trong shell dời cwd, nên một dự án bị tách thành nhiều tên hoặc tính nhầm sang dự án khác.
  */
 export async function projectName($: EngineInterface): Promise<string> {
-  const repo = await $.session.repo().catch(() => null)
-  let name = repo ? lastPart(repo.root) : undefined
-  if (name !== undefined && MACHINE_NAME.test(name)) name = bare(lastPart(repo?.remote ?? '')) ?? bare(name)
-  name ??= lastPart(await $.session.root().catch(() => ''))
-  name ??= lastPart(await $.session.cwd().catch(() => ''))
+  const root = await $.session.root().catch(() => '')
+  const copy = root === '' ? null : await $.vcs.detect({ path: root }).catch(() => null)
+  let name = lastPart(copy ? (copy.mainRoot ?? copy.root) : root)
+  if (copy && name !== undefined && MACHINE_NAME.test(name)) name = lastPart(bare(copy.remote ?? '')) ?? bare(name)
+  name ||= lastPart(root) ?? lastPart(await $.session.cwd().catch(() => ''))
   return name ?? 'session'
 }
 
