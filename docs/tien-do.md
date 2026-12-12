@@ -58,6 +58,8 @@ Repo này viết lại từ đầu hai mod của `ngoviet/claude-kit-axi` (sessi
 - [x] Đầu lượt nhận bản đọc sổ cũ làm /spend tính hai lần; cảnh báo bị lặp khi hook chạy chồng.
 - [x] `tools/check.sh` thoát 1 trên mã sạch vì chọn thư mục kiểu đã rỗng.
 - Đã tái hiện từng lỗi bằng test trước khi sửa (7 test trượt trên mã cũ). Tổng 69/69, chạy trên 2.1.336, 2.1.339 và 2.1.345.
+- Phát hành là phiên bản 1.0.1 (chủ duyệt 13/12). Repo chưa có `release.yml` nên không có tag hay GitHub release.
+- Test giả `vcs.detect` phải dùng đường dẫn kiểu `/code/...`: đường dẫn `D:\...` không tuyệt đối trên Linux nên CI trượt.
 - Ghi theo phiên bản khoá cần Claude Code mới hơn 2.1.332 (CI trượt 10 test ở bản đó, và bản đó sẽ ghi đè tổng ngày).
   Mức tối thiểu nay là 2.1.336, bản thấp nhất đã chạy 68/68; CI ghim bản này. 2.1.333–335 chưa thử. Trên 2.1.332 chốt chặn trong `saveSpend` chưa được chạy thử.
 - [ ] Chưa kiểm trong phiên thật: ghi vào store thật bằng mã mới, và `$.vcs.detect` trả gì trong worktree tạm của
