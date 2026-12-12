@@ -499,23 +499,25 @@ const spent = async ($: Engine, w: World, usd: number) => {
   await finish($)
 }
 
+// Đường dẫn kiểu /code/... là tuyệt đối cả trên Linux (CI) lẫn Windows. Bản giả vcs.detect suy
+// `root` từ đường dẫn được hỏi, vì engine chỉ nhận root là thư mục đó hoặc cha của nó.
 test('C: a shell cd or a worktree does not split a project', { options: { utcOffset: '7' } }, async ($, on) => {
-  const tree = 'D:\\code\\demo\\.claude\\worktrees\\goofy-1'
-  const detect = () => ({ root: tree, mainRoot: 'D:\\code\\demo', remote: 'https://github.com/o/other-name.git' })
-  const { w } = await boot($, on, { cwd: tree + '\\bin', root: tree, detect })
+  const tree = '/code/demo/.claude/worktrees/goofy-1'
+  const detect = (path: string) => ({ root: path, mainRoot: '/code/demo', remote: 'https://github.com/o/other-name.git' })
+  const { w } = await boot($, on, { cwd: tree + '/bin', root: tree, detect })
   await spent($, w, 0.5)
   expect(await run($, 'spend', '1')).toContain('demo $0.50')
 })
 
 test('C: a bare pipeline repository is named after its remote', { options: { utcOffset: '7' } }, async ($, on) => {
   // Worktree tạm của kho trần: mainRoot là kho x.git, hoặc null (khi đó chỉ còn mã ULID).
-  const tree = 'C:/u/.no-mistakes/worktrees/2186/01ARZ3NDEKTSV4RRFFQ69G5FAV'
-  const bareRepo = 'C:/u/.no-mistakes/repos/0a1b2c3d4e5f.git'
-  const { w } = await boot($, on, { root: tree, detect: () => ({ root: tree, mainRoot: bareRepo, remote: 'https://github.com/o/claude-meter-axi.git' }) })
+  const tree = '/u/.no-mistakes/worktrees/2186/01ARZ3NDEKTSV4RRFFQ69G5FAV'
+  const bareRepo = '/u/.no-mistakes/repos/0a1b2c3d4e5f.git'
+  const { w } = await boot($, on, { root: tree, detect: path => ({ root: path, mainRoot: bareRepo, remote: 'https://github.com/o/claude-meter-axi.git' }) })
   await spent($, w, 0.5)
-  w.detect = () => ({ root: tree, remote: 'git@github.com:o/second-repo.git' })
+  w.detect = path => ({ root: path, remote: 'git@github.com:o/second-repo.git' })
   await spent($, w, 0.75)
-  w.detect = () => ({ root: tree, mainRoot: bareRepo, remote: 'D:/code/local-clone/.git' })
+  w.detect = path => ({ root: path, mainRoot: bareRepo, remote: '/code/local-clone/.git' })
   await spent($, w, 0.85)
   const text = await run($, 'spend', '1')
   expect(text).toContain('claude-meter-axi $0.50')
@@ -524,8 +526,9 @@ test('C: a bare pipeline repository is named after its remote', { options: { utc
 })
 
 test('C: a shell cd into another repository does not move the spend there', { options: { utcOffset: '7' } }, async ($, on) => {
-  const detect = (path: string) => ({ root: path.startsWith('D:\\code\\other') ? 'D:\\code\\other' : 'D:\\code\\demo', remote: null })
-  const { w } = await boot($, on, { cwd: 'D:\\code\\other\\src', detect })
+  // Mỗi kho chứa một thư mục src: gốc kho là đường dẫn được hỏi, bỏ đuôi src.
+  const detect = (path: string) => ({ root: path.replace(/[\\/]src$/, ''), remote: null })
+  const { w } = await boot($, on, { cwd: '/code/other/src', root: '/code/demo', detect })
   await spent($, w, 0.5)
   expect(await run($, 'spend', '1')).toContain('demo $0.50')
 })
