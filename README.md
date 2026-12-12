@@ -120,6 +120,9 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 - **Costs:** the turn and session cost come from Claude Code's own cost ledger. Subagent costs and the subagent share
   are estimated from token counts and list prices. The engine reports one cache write figure and does not split
   5-minute from 1-hour writes, so the write price follows `cacheTtl` and `subagentCacheTtl`.
+- **Projects in `/spend`:** a project is the git repository the session works in, so its worktrees and subfolders
+  count toward it. Outside a repository it is the folder the session started in. The history is shared by all
+  sessions, and each session adds to it without overwriting another's write.
 - **Status line wrap:** a `statusLine` command is not told how wide the terminal is, so its line is cut at the
   edge. When the line is wider than the terminal, the mod breaks it at ` | ` or ` · ` into more rows, as many as the
   footer allows. A line that fits, or one with no separator, is left as it is.
@@ -144,8 +147,9 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 bash tools/check.sh
 ```
 
-The script runs `claude plugin validate`, `claude plugin test` (60 tests) and `tsc`. CI runs the same checks, plus
-`design-kit check-mod --strict` for contrast, overflow and text size on the terminal and the desktop.
+The script runs `claude plugin validate`, `claude plugin test` (68 tests) and `tsc`. `tsc` needs the engine's type files, which Claude Code writes into the
+mod folder when it loads the mod; without them that step is skipped, as it is on CI. CI runs the other two checks,
+plus `design-kit check-mod --strict` for contrast, overflow and text size on the terminal and the desktop.
 
 <!-- support:start -->
 ## Support the project

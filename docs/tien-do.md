@@ -50,6 +50,17 @@ Repo này viết lại từ đầu hai mod của `ngoviet/claude-kit-axi` (sessi
 - [x] Mod chạy trong phiên thật: store `session-meter_inline-*.json` được tạo và ghi tiếp sau khi chuyển dữ liệu.
 - [ ] Chưa kiểm: dựng notifier trên Mac.
 
+## Đợt rà soát (13/12/2026, nhánh `sua-so-chi-phi`)
+
+- [x] `/spend` tách một dự án thành nhiều tên: store thật có hàng trăm "dự án" chỉ sau vài tuần (thư mục con do `cd`,
+  worktree, mã ULID của no-mistakes) vì lấy tên từ cwd. Nay lấy theo gốc kho git, rồi gốc phiên. Lịch sử cũ giữ nguyên.
+- [x] `saveSpend` mất tiền khi ghi hỏng hoặc hai phiên ghi chen: nay ghi có điều kiện theo phiên bản khoá, hỏng thì giữ lại.
+- [x] Đầu lượt nhận bản đọc sổ cũ làm /spend tính hai lần; cảnh báo bị lặp khi hook chạy chồng.
+- [x] `tools/check.sh` thoát 1 trên mã sạch vì chọn thư mục kiểu đã rỗng.
+- Đã tái hiện từng lỗi bằng test trước khi sửa (7 test trượt trên mã cũ). Tổng 68/68.
+- [ ] Chưa kiểm trong phiên thật: `$.session.repo()` trả gì bên trong worktree tạm của no-mistakes (test giả lập cả hai dạng).
+- Khung Agents vẽ ở engine thử: 2 ms (10 agent), 23 ms (200 agent, mức tối đa); không cần tối ưu.
+
 ## Lệnh
 
 - Kiểm: `bash tools/check.sh`.

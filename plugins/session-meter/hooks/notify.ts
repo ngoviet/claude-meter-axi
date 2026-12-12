@@ -2,11 +2,25 @@
 // $.ui.notify của Claude Code, công cụ PushNotification, cuối cùng toast.
 import type { EngineInterface } from 'claude-code'
 
-/** Tên thư mục dự án, tách theo cả / và \ cho Windows. */
+/** Đoạn cuối của đường dẫn, tách theo cả / và \ cho Windows. */
+const lastPart = (path: string): string | undefined => path.split(/[\\/]+/).filter(p => p.length > 0).pop()
+
+/** Tên thư mục do máy đặt: kho trần (x.git) hay mã ULID của bản làm việc tạm. */
+const MACHINE_NAME = /\.git$|^[0-9A-HJKMNP-TV-Z]{26}$/
+const bare = (name: string | undefined): string | undefined => name?.replace(/\.git$/, '')
+
+/**
+ * Tên dự án cho /spend và tiêu đề thông báo: thư mục gốc của kho git (worktree tính về kho
+ * chính), ngoài kho thì thư mục gốc của phiên. Không lấy cwd trước: lệnh cd trong shell dời
+ * cwd, nên một dự án bị tách thành nhiều tên.
+ */
 export async function projectName($: EngineInterface): Promise<string> {
-  const cwd = await $.session.cwd().catch(() => '')
-  const parts = cwd.split(/[\\/]+/).filter(p => p.length > 0)
-  return parts[parts.length - 1] ?? 'session'
+  const repo = await $.session.repo().catch(() => null)
+  let name = repo ? lastPart(repo.root) : undefined
+  if (name !== undefined && MACHINE_NAME.test(name)) name = bare(lastPart(repo?.remote ?? '')) ?? bare(name)
+  name ??= lastPart(await $.session.root().catch(() => ''))
+  name ??= lastPart(await $.session.cwd().catch(() => ''))
+  return name ?? 'session'
 }
 
 /** Đường dẫn bản dựng của notifier/build.sh trong thư mục mod. */

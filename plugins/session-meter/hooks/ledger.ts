@@ -35,12 +35,17 @@ export async function primeMeter($: EngineInterface): Promise<void> {
 
 /** Lượt mới của luồng chính. Trả phần chi phí phát sinh từ lần đọc trước, cho /spend. */
 export async function beginTurn($: EngineInterface): Promise<number> {
+  // Số đã biết TRƯỚC khi hỏi sổ, để phân biệt sổ engine đặt lại với bản đọc đến muộn.
+  const known = (await read($, meter)).totalUsd
   const total = (await $.session.usage()).cost?.usd ?? 0
   // Phần tăng tính ngay trong update: nhiều hook chạy chồng nhau không cùng cộng một khoản.
   let gained = 0
   await update($, meter, p => {
-    gained = Math.max(0, total - p.totalUsd)
-    return { ...p, turn: p.turn + 1, totalUsd: total, usdAtTurn: total, turnUsd: 0 }
+    // Thấp hơn cả `known`: engine đã đặt lại sổ, nhận số mới. Còn lại, số thấp hơn p.totalUsd là
+    // bản đọc cũ (hook khác vừa ghi số mới hơn); nhận nó thì /spend tính phần đó hai lần.
+    const latest = total < known ? total : Math.max(total, p.totalUsd)
+    gained = Math.max(0, latest - p.totalUsd)
+    return { ...p, turn: p.turn + 1, totalUsd: latest, usdAtTurn: latest, turnUsd: 0 }
   })
   return gained
 }

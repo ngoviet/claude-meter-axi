@@ -22,27 +22,67 @@ type World = {
   toasts: string[]
   notes: string[]
   store: Record<string, unknown>
+  /** Số phiên khác ghi chen vào khoá day:* ngay sau lần đọc kế tiếp. */
+  race: { usd: number; projects: Record<string, number> } | null
+  /** Số lần ghi khoá day:* sắp bị hỏng. */
+  failSets: number
+  /** Giữ lại đúng một lần đọc sổ của engine (số đã chụp lúc hỏi). */
+  holdUsage: (() => Promise<void>) | null
+  cwd: string
+  root: string
+  repo: { root: string; remote: string | null } | null
 }
 
 async function boot($: Engine, on: On, seed: Partial<World> = {}) {
   const clock = mock.clock(on, { now: T0 })
-  const w: World = { usd: 0, context: 5, startedAt: T0, limits: [], usage: null, stream: null, notifyChannel: 'client', toasts: [], notes: [], store: {}, ...seed }
-  on('store.get', (_, e) => ({ value: w.store[(e as { key: string }).key] }) as never)
-  on('store.set', (_, e) => {
-    const { key, value } = e as { key: string; value: unknown }
-    w.store[key] = value
-    return { value: undefined } as never
+  const w: World = { usd: 0, context: 5, startedAt: T0, limits: [], usage: null, stream: null, notifyChannel: 'client', toasts: [], notes: [], store: {}, race: null, failSets: 0, holdUsage: null, cwd: 'D:\\code\\demo', root: 'D:\\code\\demo', repo: null, ...seed }
+  // Lõi là store trong bộ nhớ của engine (mock.store, đăng ký bên dưới), nên phiên bản khoá chạy
+  // như thật. w.store giữ giá trị để test đọc và sửa.
+  let overtaken: string | null = null
+  on('store.get', { key: /./ }, async (_, e, next) => {
+    const { key, isVersioned } = e as { key: string; isVersioned?: true }
+    const core = isVersioned ? await next(e) : null
+    const value = w.store[key]
+    if (w.race && key.startsWith('day:')) {
+      w.store[key] = w.race
+      w.race = null
+      overtaken = key
+    }
+    return { ...(core as object | null), value } as never
   })
-  on('store.delete', (_, e) => {
+  on('store.set', { key: /./ }, async (_, e, next) => {
+    const { key, value, ifVersion } = e as { key: string; value: unknown; ifVersion?: number }
+    if (w.failSets > 0 && key.startsWith('day:')) {
+      w.failSets--
+      return { deny: 'disk full' } as never
+    }
+    // Khoá vừa bị ghi chen: đưa lõi một phiên bản lệch để nó từ chối như khi phiên khác đã ghi.
+    if (overtaken === key && ifVersion !== undefined) {
+      overtaken = null
+      return next({ ...e, ifVersion: ifVersion + 1 } as never)
+    }
+    const done = await next(e)
+    if ((done as { value?: { isSet?: boolean } }).value?.isSet !== false) w.store[key] = value
+    return done
+  })
+  on('store.delete', { key: /./ }, (_, e, next) => {
     delete w.store[(e as { key: string }).key]
-    return { value: undefined } as never
+    return next(e)
   })
-  on('store.keys', () => ({ value: Object.keys(w.store) }) as never)
+  mock.store(on, w.store)
   on('session.start', () => ({ cwd: 'D:\\code\\demo' }) as never)
-  on('session.cwd', () => ({ value: 'D:\\code\\demo' }) as never)
+  on('session.cwd', () => ({ value: w.cwd }) as never)
+  on('session.root', () => ({ value: w.root }) as never)
+  on('session.repo', () => ({ value: w.repo }) as never)
   on('command.register', () => ({ value: undefined }) as never)
   on('fs.exists', () => ({ value: false }) as never)
-  on('session.usage', () => ({ value: { startedAt: w.startedAt, context: { percent: w.context }, rateLimits: w.limits, cost: { usd: w.usd } } }) as never)
+  on('session.usage', async () => {
+    const value = { startedAt: w.startedAt, context: { percent: w.context }, rateLimits: w.limits, cost: { usd: w.usd } }
+    const hold = w.holdUsage
+    w.holdUsage = null
+    if (hold) await hold()
+    return { value } as never
+  })
   on('ui.toast', (_, e) => {
     w.toasts.push((e as { text: string }).text)
     return { value: undefined } as never
@@ -443,4 +483,85 @@ test('countdown seconds shows mm:ss for the whole hour', { options: { countdown:
   await boot($, on)
   await turn($)
   expect(await has($, /^60:00$/)).toBe(true)
+})
+
+// --- sổ chi phí: tên dự án, ghi hỏng, ghi chen, bản đọc cũ
+
+const spent = async ($: Engine, w: World, usd: number) => {
+  await start($)
+  w.usd = usd
+  await step($)
+  await finish($)
+}
+
+test('C: a shell cd or a worktree does not split a project', { options: { utcOffset: '7' } }, async ($, on) => {
+  const tree = 'D:\\code\\demo\\.claude\\worktrees\\goofy-1'
+  const { w } = await boot($, on, { cwd: tree + '\\bin', root: tree, repo: { root: 'D:\\code\\demo', remote: 'https://github.com/o/other-name.git' } })
+  await spent($, w, 0.5)
+  expect(await run($, 'spend', '1')).toContain('demo $0.50')
+})
+
+test('C: a bare pipeline repository is named after its remote', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on, { repo: { root: 'C:/u/.no-mistakes/repos/0a1b2c3d4e5f.git', remote: 'https://github.com/o/claude-meter-axi.git' } })
+  await spent($, w, 0.5)
+  w.repo = { root: 'C:/u/.no-mistakes/worktrees/2186/01ARZ3NDEKTSV4RRFFQ69G5FAV', remote: 'git@github.com:o/second-repo.git' }
+  await spent($, w, 0.75)
+  const text = await run($, 'spend', '1')
+  expect(text).toContain('claude-meter-axi $0.50')
+  expect(text).toContain('second-repo $0.25')
+})
+
+test('C: outside a repository the project is the session root, not the shell folder', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on, { cwd: 'D:\\code\\plain\\bin', root: 'D:\\code\\plain' })
+  await spent($, w, 0.5)
+  expect(await run($, 'spend', '1')).toContain('plain $0.50')
+})
+
+test('C: a failed write is kept for the next turn, not lost', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on, { failSets: 1 })
+  await spent($, w, 0.5)
+  await spent($, w, 0.8)
+  expect(await run($, 'spend', '1')).toContain('Total: $0.80')
+})
+
+test('C: a write that races another session keeps both amounts', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on)
+  w.race = { usd: 5, projects: { other: 5 } }
+  await spent($, w, 0.5)
+  expect(await run($, 'spend', '1')).toContain('Total: $5.50')
+})
+
+test('C: a late ledger reading at turn start is not booked twice', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on)
+  await spent($, w, 1)
+  let release = () => {}
+  let reached = () => {}
+  const asked = new Promise<void>(r => (reached = r))
+  const gate = new Promise<void>(r => (release = r))
+  w.holdUsage = () => (reached(), gate)
+  const starting = start($)
+  await asked
+  w.usd = 2
+  await step($, 'a1')
+  release()
+  await starting
+  await finish($)
+  expect(await run($, 'spend', '1')).toContain('Total: $2.00')
+})
+
+test('C: a ledger that restarts from zero is still counted', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on)
+  await spent($, w, 5)
+  w.usd = 0.2
+  await spent($, w, 0.5)
+  await spent($, w, 0.6)
+  expect(await run($, 'spend', '1')).toContain('Total: $5.40')
+})
+
+test('D: overlapping measures raise each alert once', async ($, on) => {
+  const { w } = await boot($, on)
+  w.context = 90
+  const measure = () => ($.session.measure as (e: unknown) => Promise<unknown>)({ context: { percent: 90 }, rateLimits: [], cost: { usd: 0 }, changed: ['context'] })
+  await Promise.all([measure(), measure(), measure()])
+  expect(w.toasts.length).toBe(2)
 })
