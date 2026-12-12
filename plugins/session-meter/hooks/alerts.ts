@@ -23,7 +23,13 @@ const CONTEXT_REARM = 50
 
 async function once($: EngineInterface, key: string, text: string, loud: boolean): Promise<void> {
   if ((await read($, fired)).includes(key)) return
-  await update($, fired, list => [...list, key].slice(-100))
+  // Kiểm và đánh dấu trong cùng một update: các hook chạy chồng nhau không cùng báo một ngưỡng.
+  let isNew = false
+  await update($, fired, list => {
+    isNew = !list.includes(key)
+    return isNew ? [...list, key].slice(-100) : list
+  })
+  if (!isNew) return
   $.ui.toast('⚠ ' + text, { timeoutMs: 15_000 })
   if (loud) await notifyOs($, text, 'session-meter-' + key.split(':')[0])
 }

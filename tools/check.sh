@@ -19,21 +19,28 @@ out="$(claude plugin test "$mod" 2>&1)"
 printf '%s\n' "$out" | grep -E "^ *[0-9]+ (pass|fail)|^\(fail\)|error" || true
 printf '%s\n' "$out" | grep -qE "^ *0 fail" || bad=1
 
-# tsc cần tệp kiểu của engine; engine chỉ đặt chúng khi nạp mod hoặc nạp skill plugin-authoring,
-# nên lấy bản mới nhất trong thư mục tạm của Claude. Trên CI không có thì bỏ qua.
+# tsc cần tệp kiểu của engine. Engine ghi chúng vào thư mục mod khi nạp mod, nên dùng bộ đó
+# trước. Không có thì lấy bản mới nhất còn tệp trong thư mục tạm của Claude (dọn tạm để lại thư
+# mục rỗng). Trên CI không có cả hai thì bỏ qua.
 say "tsc"
+own="$mod/.claude-plugin/types"
 base="${TEMP:-${TMPDIR:-/tmp}}/claude/bundled-skills"
-types="$(ls -d "$base"/*/*/plugin-authoring/types 2>/dev/null | sort -V | tail -1)"
+types="$(ls "$base"/*/*/plugin-authoring/types/*.d.ts 2>/dev/null | sort -V | tail -1)"
+types="${types%/*}"
 winpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-if [ -z "$types" ]; then
-  echo "bỏ qua: chưa có tệp kiểu của engine"
-else
+cfg=""
+if [ -f "$own/claude-code/index.d.ts" ]; then
+  cfg="$root/$own/tsconfig.json"
+elif [ -n "$types" ]; then
   cfg="$(mktemp -d)/tsconfig.json"
   cat >"$cfg" <<JSON
 { "compilerOptions": { "target": "es2023", "lib": ["es2023"], "types": [], "module": "esnext", "moduleResolution": "bundler", "strict": true, "noUncheckedIndexedAccess": true, "noEmit": true, "skipLibCheck": true, "jsx": "react", "jsxFactory": "h", "jsxFragmentFactory": "Fragment" },
   "include": ["$(winpath "$types")/*.d.ts", "$(winpath "$root/$mod/hooks")", "$(winpath "$root/$mod/types")"] }
 JSON
-  if npx -y -p typescript@6.0.3 tsc -p "$(winpath "$cfg")"; then echo "sạch"; else bad=1; fi
+fi
+if [ -z "$cfg" ]; then
+  echo "bỏ qua: chưa có tệp kiểu của engine"
+elif npx -y -p typescript@6.0.3 tsc -p "$(winpath "$cfg")"; then echo "sạch"; else bad=1
 fi
 
 printf '\n== %s\n' "$([ $bad -eq 0 ] && echo 'mọi bước qua' || echo 'có bước hỏng')"

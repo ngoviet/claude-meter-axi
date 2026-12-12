@@ -21,17 +21,40 @@ const localDay = (ms: number): string => {
 
 const cents4 = (v: number): number => Math.round(v * 10_000) / 10_000
 
+/** Phiên khác ghi chen giữa đọc và ghi thì đọc lại; quá chừng này lần thì để lượt sau. */
+const TRIES = 5
+
+/** Chỉ giữ KEEP_DAYS ngày; gọi khi vừa thêm một ngày mới. */
+async function pruneDays($: EngineInterface): Promise<void> {
+  const days = (await $.store.keys()).filter(k => k.startsWith('day:')).sort()
+  for (const old of days.slice(0, Math.max(0, days.length - KEEP_DAYS))) await $.store.delete(old)
+}
+
+/**
+ * Cộng phần chưa ghi vào ngày hôm nay. Store dùng chung cho mọi phiên, nên chỉ ghi khi khoá còn
+ * đúng phiên bản vừa đọc; ghi không được thì giữ lại số tiền cho lần sau.
+ */
 export async function saveSpend($: EngineInterface): Promise<void> {
   if (unsaved.usd <= 0) return
   const amount = unsaved.usd
   unsaved.usd = 0
-  const key = 'day:' + localDay(await $.clock.now())
-  const project = await projectName($)
-  const day = ((await $.store.get(key)) as Day | undefined) ?? { usd: 0, projects: {} }
-  const projects = { ...day.projects, [project]: cents4((day.projects[project] ?? 0) + amount) }
-  await $.store.set(key, { usd: cents4(day.usd + amount), projects })
-  const days = (await $.store.keys()).filter(k => k.startsWith('day:')).sort()
-  for (const old of days.slice(0, Math.max(0, days.length - KEEP_DAYS))) await $.store.delete(old)
+  let isSaved = false
+  try {
+    const key = 'day:' + localDay(await $.clock.now())
+    const project = await projectName($)
+    for (let i = 0; i < TRIES && !isSaved; i++) {
+      const held = await $.store.get(key, { isVersioned: true })
+      // Engine trước 2.1.336 có thể bỏ qua isVersioned và trả thẳng giá trị đã lưu. Ghi tiếp
+      // sẽ đè mất tổng của ngày, nên dừng ở đây; số tiền được giữ lại.
+      if (typeof held?.version !== 'number') break
+      const day = (held.value as Day | undefined) ?? { usd: 0, projects: {} }
+      const projects = { ...day.projects, [project]: cents4((day.projects[project] ?? 0) + amount) }
+      isSaved = (await $.store.set(key, { usd: cents4(day.usd + amount), projects }, { ifVersion: held.version })).isSet
+      if (isSaved && held.value === undefined) await pruneDays($)
+    }
+  } finally {
+    if (!isSaved) unsaved.usd += amount
+  }
 }
 
 /** Bảng của /spend: mỗi ngày một dòng có cột, rồi tổng và 5 dự án tốn nhất. */

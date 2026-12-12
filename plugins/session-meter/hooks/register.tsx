@@ -64,7 +64,7 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'hud' }, async ($, e) => ({ text: await hudCommand($, e.args ?? '') }))
   on('command.run', { command: 'token' }, async ($, e) => ({ text: await tokenCommand($, e.args ?? '') }))
   on('command.run', { command: 'spend' }, async ($, e) => {
-    await saveSpend($)
+    await quietly(() => saveSpend($))
     const days = Math.min(KEEP_DAYS, Math.max(1, Math.floor(Number((e.args ?? '').trim()) || 7)))
     return { text: await spendReport($, days) }
   })
