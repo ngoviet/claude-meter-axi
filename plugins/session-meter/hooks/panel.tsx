@@ -35,7 +35,9 @@ export async function togglePanel($: EngineInterface): Promise<boolean> {
 export async function autoOpenPanel($: EngineInterface): Promise<void> {
   if (OPT.panel !== 'auto' || (await read($, view)).hasAutoOpened) return
   await update($, view, v => ({ ...v, hasAutoOpened: true }))
-  void $.ui.open({ id: PANE_ID, title: words().paneTitle })
+  // Không chờ: subagent không bị giữ lại vì khung. Nhưng open bị từ chối (khung đang do plugin
+  // khác giữ) thì nó reject, và một reject không ai bắt là lỗi chưa xử lý của cả mod.
+  void $.ui.open({ id: PANE_ID, title: words().paneTitle }).catch(() => undefined)
 }
 
 export const ranFor = (a: Agent, at: number): number => (a.endedAt ?? Math.max(at, a.startedAt)) - a.startedAt

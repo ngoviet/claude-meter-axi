@@ -32,12 +32,14 @@ type World = {
   root: string
   /** Trả lời vcs.detect theo đường dẫn được hỏi: bản làm việc chứa nó, hay null. */
   detect: (path: string) => Copy | null
+  /** Số luồng turn.step ở dưới đã được đóng (chạy hết hoặc bị ngắt giữa chừng). */
+  streamsClosed: number
 }
 type Copy = { root: string; mainRoot?: string | null; remote: string | null }
 
 async function boot($: Engine, on: On, seed: Partial<World> = {}) {
   const clock = mock.clock(on, { now: T0 })
-  const w: World = { usd: 0, context: 5, startedAt: T0, limits: [], usage: null, stream: null, notifyChannel: 'client', toasts: [], notes: [], store: {}, race: null, failSets: 0, holdUsage: null, cwd: 'D:\\code\\demo', root: 'D:\\code\\demo', detect: () => null, ...seed }
+  const w: World = { usd: 0, context: 5, startedAt: T0, limits: [], usage: null, stream: null, notifyChannel: 'client', toasts: [], notes: [], store: {}, race: null, failSets: 0, holdUsage: null, cwd: 'D:\\code\\demo', root: 'D:\\code\\demo', detect: () => null, streamsClosed: 0, ...seed }
   // Lõi là store trong bộ nhớ của engine (mock.store, đăng ký bên dưới), nên phiên bản khoá chạy
   // như thật. w.store giữ giá trị để test đọc và sửa.
   let overtaken: string | null = null
@@ -101,12 +103,16 @@ async function boot($: Engine, on: On, seed: Partial<World> = {}) {
   on('turn.complete', () => ({ text: '' }) as never)
   on('session.measure', (_, e) => ({ changed: (e as { changed: string[] }).changed }) as never)
   on('turn.step', async function* () {
-    if (w.stream !== null) {
-      yield { kind: 'text', index: 0, text: 'hi' } as never
-      await clock.advance(2000)
-      yield { kind: 'stop', stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: w.stream, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } as never
+    try {
+      if (w.stream !== null) {
+        yield { kind: 'text', index: 0, text: 'hi' } as never
+        await clock.advance(2000)
+        yield { kind: 'stop', stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: w.stream, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } as never
+      }
+      return { turnId: 't', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: w.usage } as never
+    } finally {
+      w.streamsClosed++
     }
-    return { turnId: 't', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: w.usage } as never
   })
   await $.session.start({ source: 'startup', cwd: 'D:\\code\\demo', surface: 'terminal', isInteractive: true } as never)
   return { clock, w }
@@ -432,6 +438,17 @@ test('speed is output tokens over the time from the first chunk to the stop', as
   w.stream = 5
   await turn($)
   expect(await has($, /^150 tok\/s$/)).toBe(true)
+})
+
+test('a step cut off mid-stream closes the stream beneath it', async ($, on) => {
+  const { w } = await boot($, on, { stream: 300 })
+  await start($)
+  const s = ($.turn.step as (e: unknown) => AsyncIterable<unknown>)({ turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 1 })
+  for await (const _ of s) {
+    void _
+    break
+  }
+  expect(w.streamsClosed).toBe(1)
 })
 
 test('session.measure refreshes the limits between turns', async ($, on) => {

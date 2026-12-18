@@ -20,6 +20,32 @@ test('Haiku 5.5 takes the long-prompt tier only per request and above 100K', asy
   near(priceOf('claude-haiku-5-5', use(200_000, 0, 0, 0), 1.25, false), 0.02)
 })
 
+test('Sonnet 5 costs $2/$10 like 5.5, not the $3/$15 of Sonnet 4.x', async () => {
+  near(priceOf('claude-sonnet-5', use(1_000_000, 0, 0, 0), 1.25, true), 2)
+  near(priceOf('claude-sonnet-5', use(0, 1_000_000, 0, 0), 1.25, true), 10)
+  near(priceOf('claude-sonnet-5', use(0, 0, 1_000_000, 0), 1.25, true), 0.2)
+  near(priceOf('claude-sonnet-5-5', use(0, 0, 1_000_000, 0), 1.25, true), 0.1)
+  near(priceOf('claude-sonnet-4-6', use(1_000_000, 0, 0, 0), 1.25, true), 3)
+})
+
+test('Fable 5.1 and Mythos 5.1 read the cache at $0.25, Fable 5 at $1, Fable 5.2 at $0.20', async () => {
+  near(priceOf('claude-fable-5-1', use(0, 0, 1_000_000, 0), 1.25, true), 0.25)
+  near(priceOf('claude-mythos-5-1', use(0, 0, 1_000_000, 0), 1.25, true), 0.25)
+  near(priceOf('claude-fable-5-1', use(1_000_000, 0, 0, 0), 1.25, true), 10)
+  near(priceOf('claude-fable-5', use(0, 0, 1_000_000, 0), 1.25, true), 1)
+  near(priceOf('claude-fable-5-2', use(0, 0, 1_000_000, 0), 1.25, true), 0.2)
+})
+
+test('windows follow the Claude Code model table: 200K up to Opus 4.6 and Sonnet 4.x, 1M after, [1m] always 1M', async () => {
+  for (const id of ['claude-opus-4-5', 'claude-opus-4-5-20251101', 'claude-opus-4-6', 'claude-opus-4-1-20250805', 'claude-opus-4-20250514', 'claude-sonnet-4-5-20250929', 'claude-sonnet-4-6', 'claude-sonnet-4-20250514', 'claude-haiku-4-5', 'claude-3-5-sonnet-20241022']) {
+    expect(contextOf(id)).toBe(200_000)
+  }
+  for (const id of ['claude-opus-4-7', 'claude-opus-4-8', 'claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2', 'claude-mythos-5-1', 'claude-future-9']) {
+    expect(contextOf(id)).toBe(1_000_000)
+  }
+  for (const id of ['claude-opus-4-5[1m]', 'claude-sonnet-4-6[1m]', 'claude-sonnet-4-5[1m]']) expect(contextOf(id)).toBe(1_000_000)
+})
+
 test('model names and context windows', async () => {
   expect(shortModel('claude-opus-5-5[1m]')).toBe('Opus 5.5')
   expect(shortModel('claude-fable-5-2')).toBe('Fable 5.2')

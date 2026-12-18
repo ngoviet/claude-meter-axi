@@ -148,7 +148,7 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 bash tools/check.sh
 ```
 
-The script runs `claude plugin validate`, `claude plugin test` (69 tests) and `tsc`. `tsc` needs the engine's type files, which Claude Code writes into the
+The script runs `claude plugin validate`, `claude plugin test` (77 tests) and `tsc`. `tsc` needs the engine's type files, which Claude Code writes into the
 mod folder when it loads the mod; without them that step is skipped, as it is on CI. CI runs the other two checks,
 plus `design-kit check-mod --strict` for contrast, overflow and text size on the terminal and the desktop.
 
