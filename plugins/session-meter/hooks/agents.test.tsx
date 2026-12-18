@@ -8,11 +8,12 @@ const PANE = 'session-meter-agents'
 const T0 = Date.parse('2026-11-28T02:00:00Z')
 const USE = { model: 'claude-opus-5-5', input_tokens: 1000, output_tokens: 2000, cache_read_input_tokens: 10_000, cache_creation_input_tokens: 0 }
 
-async function boot($: Engine, on: On) {
+async function boot($: Engine, on: On, isOpenRefused = false) {
   const clock = mock.clock(on, { now: T0 })
   const opened: string[] = []
   const panes: string[] = []
   on('ui.open', (_, e) => {
+    if (isOpenRefused) return { deny: 'pane held by another plugin' } as never
     const id = (e as { id: string }).id
     opened.push(id)
     if (!panes.includes(id)) panes.push(id)
@@ -84,6 +85,13 @@ test('the panel opens once by itself, lists running then finished agents with mo
   expect(texts.some(t => t.includes('Finished · 1'))).toBe(true)
   expect(texts).toContain('Explore · Opus 5.5 · high')
   expect(texts.some(t => /ctx 1% · 13k · ≈\$0\.05 · 1:30/.test(t))).toBe(true)
+})
+
+test('a refused auto-open still tracks the subagent and leaves no unhandled rejection behind', async ($, on) => {
+  const { clock } = await boot($, on, true)
+  await spawn($, 't1')
+  await clock.advance(50)
+  expect((await paneTexts($)).texts).toContain('Running · 1')
 })
 
 test('a repeated task is numbered, a failed one is marked', async ($, on) => {

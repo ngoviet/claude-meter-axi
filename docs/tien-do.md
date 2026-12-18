@@ -68,6 +68,39 @@ Repo này viết lại từ đầu hai mod của `ngoviet/claude-kit-axi` (sessi
   tên khác nhau (vd `Voku_Command_Center` và `voku-command-center`) hiện thành hai dòng. Tổng tiền không sai.
 - Khung Agents vẽ ở engine thử: 2 ms (10 agent), 23 ms (200 agent, mức tối đa); không cần tối ưu.
 
+## Đợt rà soát (18/12/2026, chưa commit)
+
+- Nguồn đối chiếu giá và context: bảng model nằm trong chính Claude Code (`pricing_tiers` và `context.window` của từng
+  model), đọc từ `claude.exe` bản 2.1.336 bằng `grep -a`. Bảng "Current Models" của skill claude-api không có cache read của
+  Sonnet 5 và không có cửa sổ của các model 4.x.
+- [x] Bảng giá `price.ts`: `claude-sonnet-5` rơi vào dòng `/sonnet/` của Sonnet 4.x ($3/$15, read $0,3) trong khi bậc của
+  nó là `tier_2_10` ($2/$10, read $0,2), nên chi phí subagent chạy Sonnet 5 và phần G bị ước cao hơn 50%. Thêm dòng riêng.
+- [x] `price.ts`: `claude-fable-5-1` và `claude-mythos-5-1` là bậc `tier_10_50_cache_read_0_25` (read $0,25) nhưng rơi vào dòng
+  chung `/fable|mythos/` (read $1): tiền đọc cache của subagent chạy hai model này bị ước gấp 4 lần. Thêm dòng riêng.
+- [x] `contextOf`: bảng của Claude Code đặt cửa sổ mặc định 200K cho Opus 4.0 đến 4.6, Sonnet 4.x, Haiku 4.x và Claude 3.x
+  (1M cho Opus 4.7 trở lên và họ 5; hậu tố `[1m]` đổi sang 1M). Mã cũ chỉ coi Claude 3 và Haiku 4.x là 200K, nên phần trăm
+  context của subagent chạy Opus 4.5/4.6 hay Sonnet 4.x thấp hơn thật 5 lần.
+- Giá Opus 4.0/4.1 ($15/$75) và Haiku 3.5 khác dòng chung của `price.ts` nhưng các model đó đã ngừng phục vụ ở nền tảng
+  Anthropic (06 và 08/2026), nên chưa thêm.
+- [x] `moneyTight()`: 9,995 đến 9,999 hiện "$10.00" và 99,95 đến 99,99 hiện "$100.0" (đủ chữ số của bậc dưới); nay đổi ngưỡng
+  về chỗ làm tròn nhảy bậc.
+- [x] `compact()`: 999 500 đến 999 999 token hiện "1000k"; nay chuyển sang "1.0M".
+- [x] `/spend`: danh sách ngày lùi từng 86 400 000 ms nên ở múi giờ có giờ mùa hè (TZ=America/New_York) bỏ sót một ngày
+  khi lùi qua ngày đổi giờ mùa xuân (thử: 11/03/2026 00:30 cho ra 07, 09, 10, 11 và mất 08); lùi qua ngày lùi giờ mùa thu
+  với mốc 00:30 thì không lệch. Nay đếm theo lịch (`lastDays`).
+- [x] `autoOpenPanel`: `void $.ui.open(...)` không bắt lỗi; khi khung do plugin khác giữ, open reject và thành lỗi chưa xử lý
+  (bộ chạy test báo "a rejection nothing handled"). Thêm `.catch`.
+- Nghi vấn đã loại sau khi thử: `turn.step` lặp tay không đóng luồng bên dưới khi bị ngắt giữa chừng. Test cho thấy engine
+  tự đóng, nên không sửa; giữ test làm chốt chặn.
+- Biết mà chưa sửa: `bold` trên `Text` bị đánh dấu deprecated (engine đọc thành `weight: 'semibold'`, hiển thị không đổi).
+- Tổng 77/77 (thêm 8 test: giá Sonnet 5, giá Fable/Mythos 5.1, cửa sổ context, `compact`, `moneyTight`, `lastDays`,
+  `ui.open` bị từ chối, `turn.step` bị ngắt). Chạy trên 2.1.336 (mức tối thiểu, CI ghim) và 2.1.348; `check.sh` và
+  `design-kit check-mod --strict` (mã thoát 0) chạy trên 2.1.348. Chưa chạy trên Linux.
+- Lỗi DST của `/spend` chỉ chứng minh bằng đoạn node với `TZ=America/New_York` và test thuần của `lastDays`; test trong
+  engine không đổi được múi giờ nên không có test đầu-cuối cho nó.
+- Chưa kiểm trong phiên thật: các số mới của `/spend` và khung Agents sau khi nạp lại mod. Phiên đang mở không tự nạp lại
+  mã mới.
+
 ## Lệnh
 
 - Kiểm: `bash tools/check.sh`.

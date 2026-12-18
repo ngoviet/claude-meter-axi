@@ -144,7 +144,7 @@ Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để �
 bash tools/check.sh
 ```
 
-Script chạy `claude plugin validate`, `claude plugin test` (69 test) và `tsc`. `tsc` cần tệp kiểu của engine, do
+Script chạy `claude plugin validate`, `claude plugin test` (77 test) và `tsc`. `tsc` cần tệp kiểu của engine, do
 Claude Code ghi vào thư mục mod khi nạp mod; không có thì bước này được bỏ qua, như trên CI. CI chạy hai bước còn
 lại, thêm `design-kit check-mod --strict` để kiểm tương phản, tràn dòng và cỡ chữ trên terminal và desktop.
 

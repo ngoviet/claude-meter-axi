@@ -8,7 +8,11 @@ const NBSP = String.fromCharCode(160)
 export const money = (usd: number): string => '$' + usd.toFixed(2)
 
 /** Tiền gọn cho khung: "$0.05", "$12.4", "$130". */
-export const moneyTight = (usd: number): string => '$' + (usd >= 100 ? Math.round(usd) : usd >= 10 ? usd.toFixed(1) : usd.toFixed(2))
+export const moneyTight = (usd: number): string => {
+  // Ngưỡng đặt ở chỗ làm tròn nhảy bậc (99,95 thành 100,0 và 9,995 thành 10,00), không ở 100 và 10.
+  if (usd >= 99.95) return '$' + Math.round(usd)
+  return '$' + (usd >= 9.995 ? usd.toFixed(1) : usd.toFixed(2))
+}
 
 /** Số nguyên có ngăn hàng nghìn theo ngôn ngữ: "12,345" (en, he), "12.345" (vi), khoảng trắng (ru). */
 export const whole = (n: number): string => {
@@ -24,8 +28,10 @@ export const whole = (n: number): string => {
 
 /** Token gọn: "840", "13k", "2.4M". */
 export const compact = (n: number): string => {
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
-  if (n >= 1000) return Math.round(n / 1000) + 'k'
+  // 999 500 làm tròn thành 1000k; từ mép đó trở lên đã là triệu.
+  const thousands = Math.round(n / 1000)
+  if (n >= 1_000_000 || thousands >= 1000) return (n / 1_000_000).toFixed(1) + 'M'
+  if (n >= 1000) return thousands + 'k'
   return String(Math.round(n))
 }
 

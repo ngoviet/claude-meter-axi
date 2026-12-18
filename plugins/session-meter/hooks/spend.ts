@@ -57,13 +57,24 @@ export async function saveSpend($: EngineInterface): Promise<void> {
   }
 }
 
+/**
+ * `count` ngày dương lịch kết thúc ở `today` (YYYY-MM-DD), cũ nhất trước. Đếm theo lịch chứ không
+ * lùi từng 86 400 000 ms: ngày đổi giờ mùa hè dài 23 hoặc 25 giờ, nên lùi theo mili giây bỏ sót
+ * một ngày và lặp một ngày khác.
+ */
+export const lastDays = (today: string, count: number): string[] => {
+  const [y = 1970, m = 1, d = 1] = today.split('-').map(Number)
+  const out: string[] = []
+  for (let back = count - 1; back >= 0; back--) out.push(new Date(Date.UTC(y, m - 1, d - back)).toISOString().slice(0, 10))
+  return out
+}
+
 /** Bảng của /spend: mỗi ngày một dòng có cột, rồi tổng và 5 dự án tốn nhất. */
 export async function spendReport($: EngineInterface, days: number): Promise<string> {
   const w = words()
   const at = await $.clock.now()
   const rows: { date: string; day: Day }[] = []
-  for (let i = days - 1; i >= 0; i--) {
-    const date = localDay(at - i * 86_400_000)
+  for (const date of lastDays(localDay(at), days)) {
     const day = (await $.store.get('day:' + date)) as Day | undefined
     if (day) rows.push({ date, day })
   }
