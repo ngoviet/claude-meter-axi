@@ -11,16 +11,24 @@
 //   3. Lần đầu phiên thấy cửa sổ: số engine thắng và được ghi khi nó cao hơn store, khi store
 //      được ghi trước lúc phiên mở, hoặc store không có lúc đọc. Ngược lại hiện số của store.
 // Cửa sổ mới có giờ reset khác nên số của cửa sổ cũ tự bị bỏ.
+// Câu trả lời của engine về muộn (isLate) không được ghi gì: theo quy tắc 1 nó trông như một lần
+// đổi số thật, nên số cũ sẽ đè số mới trong store của mọi phiên.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { Reading, Window } from '../types'
+import type { Window } from '../types'
 
-const readings = atom({ plugin: 'session-meter', key: 'readings' } as const, {} as Record<string, Reading>)
 const windows = atom({ plugin: 'session-meter', key: 'windows' } as const, [] as Window[])
 
 export type EngineLimit = { kind: string; percentUsed: number; resetsAt?: string }
 type Stored = { resetsAt: string; percentUsed: number; at?: number }
+
+/**
+ * Số engine báo lần trước, kèm lúc nó đổi (0: không rõ). Ở biến module chứ không ở $.state: /clear xoá $.state mà
+ * engine vẫn giữ số hạn mức cũ, nên mất mốc này thì số cũ trông như lần đầu thấy (quy tắc 3) và đè
+ * số mới của phiên khác.
+ */
+let readings: Record<string, Required<Stored>> = {}
 
 /** Phải quan sát ít nhất chừng này mới dự báo; dự báo làm tròn tới bước này. */
 const MIN_SAMPLE_MS = 600_000
@@ -31,11 +39,11 @@ const WINDOW_LENGTH: Record<string, number> = { seven_day: 7 * 86_400_000 }
 /** Mốc đầu mod thấy trong mỗi cửa sổ, cho tốc độ ngắn hạn. Mất khi nạp lại mod: chỉ đo lại. */
 const baseline = new Map<string, { resetsAt: number | null; percent: number; at: number }>()
 
-/** Đối chiếu số của engine với store theo ba quy tắc ở đầu tệp. */
-export async function reconcile($: EngineInterface, raw: readonly EngineLimit[], sessionStart: number): Promise<EngineLimit[]> {
+/** Đối chiếu số của engine với store theo ba quy tắc ở đầu tệp; null khi có câu trả lời mới hơn. */
+async function reconcile($: EngineInterface, raw: readonly EngineLimit[], sessionStart: number, isLate: () => boolean): Promise<EngineLimit[] | null> {
   const now = await $.clock.now()
-  const prev = await read($, readings)
-  const next: Record<string, Reading> = {}
+  const prev = readings
+  const next = { ...prev }
   const out: EngineLimit[] = []
 
   for (const lim of raw) {
@@ -45,6 +53,7 @@ export async function reconcile($: EngineInterface, raw: readonly EngineLimit[],
     }
     const key = 'lim:' + lim.kind
     const got = (await $.store.get(key).catch(() => undefined)) as Stored | undefined
+    if (isLate()) return null
     const stored = got && got.resetsAt === lim.resetsAt ? got : undefined
     const mine = prev[lim.kind]
     const moved = mine !== undefined && (mine.resetsAt !== lim.resetsAt || mine.percentUsed !== lim.percentUsed)
@@ -72,13 +81,8 @@ export async function reconcile($: EngineInterface, raw: readonly EngineLimit[],
     out.push({ ...lim, percentUsed: shown })
   }
 
-  const keys = new Set([...Object.keys(prev), ...Object.keys(next)])
-  const differs = [...keys].some(k => {
-    const a = prev[k]
-    const b = next[k]
-    return !a || !b || a.resetsAt !== b.resetsAt || a.percentUsed !== b.percentUsed || a.at !== b.at
-  })
-  if (differs) await update($, readings, () => next)
+  if (isLate()) return null
+  readings = next
   return out
 }
 
@@ -97,7 +101,7 @@ const forecast = (lim: EngineLimit, resetsAt: number | null, now: number): numbe
 }
 
 /** Dữ liệu cửa sổ cho thanh. */
-export const toWindows = (raw: readonly EngineLimit[], now: number): Window[] =>
+const toWindows = (raw: readonly EngineLimit[], now: number): Window[] =>
   raw.map(lim => {
     const t = lim.resetsAt ? Date.parse(lim.resetsAt) : NaN
     const resetsAt = Number.isFinite(t) ? t : null
@@ -113,9 +117,11 @@ const sameWindows = (a: readonly Window[], b: readonly Window[]): boolean =>
   })
 
 /** Đọc, đối chiếu, tính dự báo và ghi state khi có gì đổi. */
-export async function refreshWindows($: EngineInterface, raw: readonly EngineLimit[], sessionStart: number): Promise<void> {
-  const fresh = toWindows(await reconcile($, raw, sessionStart), await $.clock.now())
-  if (!sameWindows(fresh, await read($, windows))) await update($, windows, () => fresh)
+export async function refreshWindows($: EngineInterface, raw: readonly EngineLimit[], sessionStart: number, isLate: () => boolean): Promise<void> {
+  const current = await reconcile($, raw, sessionStart, isLate)
+  if (current === null) return
+  const fresh = toWindows(current, await $.clock.now())
+  if (!sameWindows(fresh, await read($, windows)) && !isLate()) await update($, windows, () => fresh)
 }
 
 /** Nhãn ngắn trên thanh. */

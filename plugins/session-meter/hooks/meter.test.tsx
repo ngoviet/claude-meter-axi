@@ -12,7 +12,8 @@ const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 
 type Use = { model: string; input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number }
 type World = {
   usd: number
-  context: number
+  /** undefined: engine chưa có số (phiên mới, hoặc vừa /compact). */
+  context: number | undefined
   startedAt: number
   limits: { kind: string; percentUsed: number; resetsAt?: string }[]
   usage: Use | null
@@ -34,12 +35,20 @@ type World = {
   detect: (path: string) => Copy | null
   /** Số luồng turn.step ở dưới đã được đóng (chạy hết hoặc bị ngắt giữa chừng). */
   streamsClosed: number
+  /** Tuổi thọ cache engine báo; null: engine không báo cache nào. */
+  ttl: '5m' | '1h' | null
+  /** Hạn cache, dời mỗi khi một request của luồng chính bắt đầu (như engine thật). */
+  expiresAt: number | null
+  /** Đặt vào thì $.state sống trong Map này thay cho engine, để giả /clear bằng cách xoá nó. */
+  state: Map<string, { value: unknown; version: number }> | null
+  /** false: bỏ session.start, như sau /clear, /resume, /branch (engine xoá $.state mà không phát lại). */
+  isStarted: boolean
 }
 type Copy = { root: string; mainRoot?: string | null; remote: string | null }
 
 async function boot($: Engine, on: On, seed: Partial<World> = {}) {
   const clock = mock.clock(on, { now: T0 })
-  const w: World = { usd: 0, context: 5, startedAt: T0, limits: [], usage: null, stream: null, notifyChannel: 'client', toasts: [], notes: [], store: {}, race: null, failSets: 0, holdUsage: null, cwd: 'D:\\code\\demo', root: 'D:\\code\\demo', detect: () => null, streamsClosed: 0, ...seed }
+  const w: World = { usd: 0, context: 5, startedAt: T0, limits: [], usage: null, stream: null, notifyChannel: 'client', toasts: [], notes: [], store: {}, race: null, failSets: 0, holdUsage: null, cwd: 'D:\\code\\demo', root: 'D:\\code\\demo', detect: () => null, streamsClosed: 0, ttl: '1h', expiresAt: null, state: null, isStarted: true, ...seed }
   // Lõi là store trong bộ nhớ của engine (mock.store, đăng ký bên dưới), nên phiên bản khoá chạy
   // như thật. w.store giữ giá trị để test đọc và sửa.
   let overtaken: string | null = null
@@ -74,6 +83,18 @@ async function boot($: Engine, on: On, seed: Partial<World> = {}) {
     return next(e)
   })
   mock.store(on, w.store)
+  if (w.state) {
+    const kept = w.state
+    on('state.get', (_, e) => ({ value: kept.get((e as { key: string }).key) ?? { value: undefined, version: 0 } }) as never)
+    on('state.set', (_, e) => {
+      const { key, value, ifVersion } = e as { key: string; value: unknown; ifVersion?: number }
+      const version = kept.get(key)?.version ?? 0
+      if (ifVersion !== undefined && ifVersion !== version) return { value: { isSet: false, version } } as never
+      kept.set(key, { value, version: version + 1 })
+      return { value: { isSet: true, version: version + 1 } } as never
+    })
+  }
+  on('session.end', (_, e) => ({ sessionId: (e as { sessionId: string }).sessionId }) as never)
   on('session.start', () => ({ cwd: 'D:\\code\\demo' }) as never)
   on('session.cwd', () => ({ value: w.cwd }) as never)
   on('session.root', () => ({ value: w.root }) as never)
@@ -84,7 +105,8 @@ async function boot($: Engine, on: On, seed: Partial<World> = {}) {
   on('command.register', () => ({ value: undefined }) as never)
   on('fs.exists', () => ({ value: false }) as never)
   on('session.usage', async () => {
-    const value = { startedAt: w.startedAt, context: { percent: w.context }, rateLimits: w.limits, cost: { usd: w.usd } }
+    const promptCache = w.ttl === null || w.expiresAt === null ? undefined : { isWarm: true, expiresAt: w.expiresAt, ttl: w.ttl }
+    const value = { startedAt: w.startedAt, context: { window: 1_000_000, percent: w.context }, rateLimits: w.limits, cost: { usd: w.usd }, promptCache }
     const hold = w.holdUsage
     w.holdUsage = null
     if (hold) await hold()
@@ -102,7 +124,8 @@ async function boot($: Engine, on: On, seed: Partial<World> = {}) {
   on('turn.start', () => ({ turnId: 't' }) as never)
   on('turn.complete', () => ({ text: '' }) as never)
   on('session.measure', (_, e) => ({ changed: (e as { changed: string[] }).changed }) as never)
-  on('turn.step', async function* () {
+  on('turn.step', async function* (_, e) {
+    if ((e as { agentId?: string }).agentId === undefined && w.ttl !== null) w.expiresAt = clock.now() + (w.ttl === '5m' ? 5 * MIN : HOUR)
     try {
       if (w.stream !== null) {
         yield { kind: 'text', index: 0, text: 'hi' } as never
@@ -114,7 +137,7 @@ async function boot($: Engine, on: On, seed: Partial<World> = {}) {
       w.streamsClosed++
     }
   })
-  await $.session.start({ source: 'startup', cwd: 'D:\\code\\demo', surface: 'terminal', isInteractive: true } as never)
+  if (w.isStarted) await $.session.start({ source: 'startup', cwd: 'D:\\code\\demo', surface: 'terminal', isInteractive: true } as never)
   return { clock, w }
 }
 
@@ -493,14 +516,6 @@ test('alerts off raises nothing', { options: { alerts: 'off' } }, async ($, on) 
   expect(w.toasts.length).toBe(0)
 })
 
-test('cacheTtl 5m counts mm:ss from five minutes and reminds at one minute', { options: { cacheTtl: '5m' } }, async ($, on) => {
-  const { clock, w } = await boot($, on)
-  await turn($)
-  expect(await has($, /^05:00$/)).toBe(true)
-  await clock.advance(4 * MIN + 1000)
-  expect(w.notes.length).toBe(1)
-})
-
 test('countdown seconds shows mm:ss for the whole hour', { options: { countdown: 'seconds' } }, async ($, on) => {
   await boot($, on)
   await turn($)
@@ -603,4 +618,244 @@ test('D: overlapping measures raise each alert once', async ($, on) => {
   const measure = () => ($.session.measure as (e: unknown) => Promise<unknown>)({ context: { percent: 90 }, rateLimits: [], cost: { usd: 0 }, changed: ['context'] })
   await Promise.all([measure(), measure(), measure()])
   expect(w.toasts.length).toBe(2)
+})
+
+// --- đổi phiên trong tiến trình, tiền phát sinh ngoài lượt, bản đọc muộn, số của engine
+
+const endSession = ($: Engine, reason = 'prompt_input_exit') => ($.session.end as (e: unknown) => Promise<unknown>)({ reason, sessionId: 's', resume: { id: 's' } })
+const measure = ($: Engine) => ($.session.measure as (e: unknown) => Promise<unknown>)({ context: { window: 1_000_000 }, rateLimits: [], cost: { usd: 0 }, changed: ['rateLimits'] })
+const dayTotal = (w: World) => (w.store['day:2026-11-28'] as { usd: number } | undefined)?.usd
+
+test('C: /resume inside the process does not book the resumed session again', { options: { utcOffset: '7' } }, async ($, on) => {
+  // Engine xoá $.state, tráo sổ sang phiên cũ ($50) và không phát session.start.
+  const { w } = await boot($, on, { usd: 50, isStarted: false })
+  await spent($, w, 50.5)
+  expect(dayTotal(w)).toBe(0.5)
+  expect(await has($, /^\$0\.50$/)).toBe(true)
+})
+
+test('C: a ledger swapped for another session starts a new count', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on)
+  await spent($, w, 2)
+  w.startedAt = T0 - 24 * HOUR
+  w.usd = 80
+  await measure($)
+  await spent($, w, 80.25)
+  expect(dayTotal(w)).toBe(2.25)
+})
+
+test('C: cost that lands after the last turn (a /compact) is booked when the session ends', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on)
+  await spent($, w, 0.5)
+  w.usd = 0.7
+  await endSession($)
+  expect(dayTotal(w)).toBe(0.7)
+})
+
+test('C: many small costs add up to the ledger, rounding loses none of them', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { w } = await boot($, on)
+  for (let i = 1; i <= 10; i++) await spent($, w, i * 0.00004)
+  expect(dayTotal(w)).toBe(0.0004)
+})
+
+test('C: an idle session books late cost without waiting for a turn', { options: { utcOffset: '7' } }, async ($, on) => {
+  const { clock, w } = await boot($, on)
+  await spent($, w, 0.5)
+  w.usd = 0.7
+  await clock.advance(MIN)
+  expect(dayTotal(w)).toBe(0.7)
+})
+
+test('A: a session left alone picks up what another session stored', async ($, on) => {
+  const resetsAt = new Date(T0 + 4 * HOUR).toISOString()
+  const { clock, w } = await boot($, on)
+  w.limits = [{ kind: 'five_hour', percentUsed: 40, resetsAt }]
+  await turn($)
+  await clock.advance(MIN)
+  w.store['lim:five_hour'] = { resetsAt, percentUsed: 47, at: T0 + MIN }
+  await clock.advance(MIN)
+  expect(await has($, /^47%$/)).toBe(true)
+})
+
+test('A: a late reading does not put an old percent back or into the store', async ($, on) => {
+  const resetsAt = new Date(T0 + 4 * HOUR).toISOString()
+  const { w } = await boot($, on)
+  w.limits = [{ kind: 'five_hour', percentUsed: 40, resetsAt }]
+  await turn($)
+  const old = holdUsage(w)
+  const late = measure($)
+  await old.asked
+  w.limits = [{ kind: 'five_hour', percentUsed: 45, resetsAt }]
+  await measure($)
+  old.release()
+  await late
+  expect(await has($, /^45%$/)).toBe(true)
+  expect((w.store['lim:five_hour'] as { percentUsed: number }).percentUsed).toBe(45)
+})
+
+/** Giữ từng lần đọc hạn mức trong store: mỗi hold() chặn một lần đọc kế tiếp cho tới khi gọi release. */
+const holdLimits = (on: On) => {
+  const waiting: { reach: () => void; gate: Promise<void> }[] = []
+  on('store.get', { key: 'lim:five_hour' }, async (_, e, next) => {
+    const held = waiting.shift()
+    held?.reach()
+    await held?.gate
+    return next(e)
+  })
+  return () => {
+    let reach = () => {}
+    let release = () => {}
+    const asked = new Promise<void>(r => (reach = r))
+    const gate = new Promise<void>(r => (release = r))
+    waiting.push({ reach, gate })
+    return { asked, release }
+  }
+}
+
+test('A: a reading overtaken while it looks in the store writes nothing', async ($, on) => {
+  const resetsAt = new Date(T0 + 4 * HOUR).toISOString()
+  const hold = holdLimits(on)
+  const { w } = await boot($, on)
+  w.limits = [{ kind: 'five_hour', percentUsed: 40, resetsAt }]
+  await turn($)
+  w.limits = [{ kind: 'five_hour', percentUsed: 43, resetsAt }]
+  const one = hold()
+  const first = measure($)
+  await one.asked
+  w.limits = [{ kind: 'five_hour', percentUsed: 45, resetsAt }]
+  await measure($)
+  one.release()
+  await first
+  expect((w.store['lim:five_hour'] as { percentUsed: number }).percentUsed).toBe(45)
+  expect(await has($, /^45%$/)).toBe(true)
+})
+
+test('C: the last reading of a session counts even when another one overtakes it', { options: { utcOffset: '7' } }, async ($, on) => {
+  const resetsAt = new Date(T0 + 4 * HOUR).toISOString()
+  const hold = holdLimits(on)
+  const { w } = await boot($, on)
+  w.limits = [{ kind: 'five_hour', percentUsed: 40, resetsAt }]
+  await spent($, w, 0.5)
+  w.usd = 0.7
+  const one = hold()
+  const two = hold()
+  const ending = endSession($)
+  await one.asked
+  const other = measure($)
+  await two.asked
+  one.release()
+  await ending
+  // Tiến trình có thể tắt ngay sau đây, nên khoản cuối phải nằm trong store rồi.
+  expect(dayTotal(w)).toBe(0.7)
+  two.release()
+  await other
+})
+
+test('A: after /clear the old reading of this process does not replace a newer stored one', async ($, on) => {
+  // Engine xoá $.state và đổi startedAt, nhưng giữ nguyên số hạn mức cũ (đo trên 2.1.336 và 2.1.354).
+  const resetsAt = new Date(T0 + 4 * HOUR).toISOString()
+  const state = new Map()
+  const { clock, w } = await boot($, on, { state })
+  w.limits = [{ kind: 'five_hour', percentUsed: 40, resetsAt }]
+  await turn($)
+  await clock.advance(30 * MIN)
+  w.store['lim:five_hour'] = { resetsAt, percentUsed: 60, at: clock.now() }
+  await clock.advance(MIN)
+  await endSession($, 'clear')
+  state.clear()
+  w.startedAt = clock.now()
+  w.usd = 0
+  await clock.advance(MIN)
+  expect((w.store['lim:five_hour'] as { percentUsed: number }).percentUsed).toBe(60)
+  await turn($)
+  expect(await has($, /^60%$/)).toBe(true)
+})
+
+/** Giữ câu trả lời của lần hỏi sổ kế tiếp; số trong đó chụp ngay lúc hỏi. */
+const holdUsage = (w: World) => {
+  let reach = () => {}
+  let release = () => {}
+  const asked = new Promise<void>(r => (reach = r))
+  const gate = new Promise<void>(r => (release = r))
+  w.holdUsage = () => (reach(), gate)
+  return { asked, release }
+}
+
+test('C: an answer about the old session that lands after /clear loses no cost of the new one', { options: { utcOffset: '7' } }, async ($, on) => {
+  const state = new Map()
+  const { clock, w } = await boot($, on, { state })
+  await spent($, w, 0.5)
+  const old = holdUsage(w)
+  const late = measure($)
+  await old.asked
+  await endSession($, 'clear')
+  state.clear()
+  await clock.advance(1000)
+  w.startedAt = clock.now()
+  w.usd = 0
+  await start($)
+  w.usd = 0.3
+  old.release()
+  await late
+  await step($)
+  await finish($)
+  expect(dayTotal(w)).toBe(0.8)
+})
+
+test('a late answer changes neither the context nor the cache countdown', async ($, on) => {
+  const { clock, w } = await boot($, on)
+  w.context = 88
+  await turn($)
+  await clock.advance(10 * MIN)
+  const old = holdUsage(w)
+  const late = measure($)
+  await old.asked
+  w.context = 20
+  await turn($)
+  old.release()
+  await late
+  expect(await has($, /^20%$/)).toBe(true)
+  expect(await has($, /^60m$/)).toBe(true)
+})
+
+test('a new request arms the cache reminder again', async ($, on) => {
+  const { clock, w } = await boot($, on)
+  await turn($)
+  await clock.advance(56 * MIN)
+  const first = w.notes.length
+  expect(first).toBeGreaterThan(0)
+  await turn($)
+  await clock.advance(56 * MIN)
+  expect(w.notes.length).toBe(2 * first)
+})
+
+test('context after a /compact reads as unknown, not as the old percent', async ($, on) => {
+  // stream: để tốc độ có số, nên dấu – chỉ có thể là của context.
+  const { clock, w } = await boot($, on, { stream: 300 })
+  w.context = 88
+  await turn($)
+  expect(await has($, /^88%$/)).toBe(true)
+  w.context = undefined
+  await clock.advance(MIN)
+  expect(await has($, /^88%$/)).toBe(false)
+  expect(await has($, /^–$/)).toBe(true)
+})
+
+test('the engine says how long the cache lives: 5m counts mm:ss and reminds at one minute', async ($, on) => {
+  const { clock, w } = await boot($, on, { ttl: '5m' })
+  await turn($)
+  expect(await has($, /^05:00$/)).toBe(true)
+  // Mốc 5 phút của cache một giờ không áp cho cache 5 phút: lúc còn 3 phút chưa được nhắc.
+  await clock.advance(2 * MIN)
+  expect(w.notes.length).toBe(0)
+  await clock.advance(2 * MIN + 1000)
+  expect(w.notes.length).toBe(1)
+})
+
+test('no cached prompt means no countdown and no reminder', async ($, on) => {
+  const { clock, w } = await boot($, on, { ttl: null })
+  await turn($)
+  expect(await has($, /^60m$/)).toBe(false)
+  await clock.advance(HOUR)
+  expect(w.notes.length).toBe(0)
 })

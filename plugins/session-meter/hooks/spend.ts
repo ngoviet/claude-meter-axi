@@ -19,7 +19,8 @@ const localDay = (ms: number): string => {
   return new Date(ms + shift).toISOString().slice(0, 10)
 }
 
-const cents4 = (v: number): number => Math.round(v * 10_000) / 10_000
+/** Bỏ đuôi nhị phân của phép cộng. Đủ mịn để làm tròn ở mỗi lần ghi không dồn thành sai số thấy được. */
+const micros = (v: number): number => Math.round(v * 1_000_000) / 1_000_000
 
 /** Phiên khác ghi chen giữa đọc và ghi thì đọc lại; quá chừng này lần thì để lượt sau. */
 const TRIES = 5
@@ -48,8 +49,8 @@ export async function saveSpend($: EngineInterface): Promise<void> {
       // sẽ đè mất tổng của ngày, nên dừng ở đây; số tiền được giữ lại.
       if (typeof held?.version !== 'number') break
       const day = (held.value as Day | undefined) ?? { usd: 0, projects: {} }
-      const projects = { ...day.projects, [project]: cents4((day.projects[project] ?? 0) + amount) }
-      isSaved = (await $.store.set(key, { usd: cents4(day.usd + amount), projects }, { ifVersion: held.version })).isSet
+      const projects = { ...day.projects, [project]: micros((day.projects[project] ?? 0) + amount) }
+      isSaved = (await $.store.set(key, { usd: micros(day.usd + amount), projects }, { ifVersion: held.version })).isSet
       if (isSaved && held.value === undefined) await pruneDays($)
     }
   } finally {
@@ -73,11 +74,9 @@ export const lastDays = (today: string, count: number): string[] => {
 export async function spendReport($: EngineInterface, days: number): Promise<string> {
   const w = words()
   const at = await $.clock.now()
-  const rows: { date: string; day: Day }[] = []
-  for (const date of lastDays(localDay(at), days)) {
-    const day = (await $.store.get('day:' + date)) as Day | undefined
-    if (day) rows.push({ date, day })
-  }
+  const dates = lastDays(localDay(at), days)
+  const held = (await Promise.all(dates.map(date => $.store.get('day:' + date)))) as (Day | undefined)[]
+  const rows = dates.flatMap((date, i) => (held[i] ? [{ date, day: held[i] }] : []))
   if (rows.length === 0) return w.spendEmpty
   const peak = Math.max(...rows.map(r => r.day.usd), 0.0001)
   const total = rows.reduce((s, r) => s + r.day.usd, 0)

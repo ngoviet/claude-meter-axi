@@ -14,6 +14,15 @@ const CONTROL = new RegExp(ESC + '\\[[0-9;]*m|' + ESC + '\\]8;[^' + ESC + String
 const SEPARATOR = new RegExp(' (?:' + ESC + '\\[[0-9;]*m)*[|·](?:' + ESC + '\\[[0-9;]*m)* ', 'g')
 const RESET = ESC + '[0m'
 
+const COLOUR = new RegExp(ESC + '\\[[0-9;]*m', 'g')
+
+/** Mã màu còn hiệu lực ở cuối chuỗi: mọi mã đứng sau lần đặt lại gần nhất. */
+const openColours = (s: string): string => {
+  let open = ''
+  for (const [code] of s.matchAll(COLOUR)) open = /^.\[0*(?:;|m)/.test(code) ? (/^.\[0*m$/.test(code) ? '' : code) : open + code
+  return open
+}
+
 /** Số cột một ký tự chiếm: 0 cho dấu kết hợp và bộ chọn biến thể, 2 cho emoji và chữ CJK. */
 const cellsOf = (cp: number): number => {
   if (cp === 0x200d || (cp >= 0x300 && cp <= 0x36f) || (cp >= 0xfe00 && cp <= 0xfe0f)) return 0
@@ -30,8 +39,8 @@ export const widthOf = (s: string): number => {
 
 /**
  * Ngắt mỗi dòng của text cho vừa columns cột. Các đoạn giữa hai dấu phân cách được xếp lần lượt
- * vào một dòng tới khi đầy; dấu phân cách ở chỗ ngắt bị bỏ. Một đoạn tự nó dài hơn columns giữ
- * nguyên để engine cắt ở mép. Trả về null khi không cần đổi gì.
+ * vào một dòng tới khi đầy; dấu phân cách ở chỗ ngắt bị bỏ, màu đang mở thì mang sang dòng sau. Một
+ * đoạn tự nó dài hơn columns giữ nguyên để engine cắt ở mép. Trả về null khi không cần đổi gì.
  */
 export const wrapStatus = (text: string, columns: number, maxRows: number): string | null => {
   if (columns < 10 || maxRows < 2) return null
@@ -64,7 +73,7 @@ export const wrapStatus = (text: string, columns: number, maxRows: number): stri
       else {
         changed = true
         out.push(row + RESET)
-        row = parts[i] ?? ''
+        row = openColours(row + (seps[i - 1] ?? '')) + (parts[i] ?? '')
       }
     }
     out.push(row)

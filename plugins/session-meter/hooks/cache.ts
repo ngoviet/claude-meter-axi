@@ -1,20 +1,17 @@
-// Đếm ngược hạn cache prompt của luồng chính, và nhắc trước khi hết.
-// Tuổi một mục cache tính từ lúc request đọc/ghi nó BẮT ĐẦU, không phải lúc trả lời xong.
+// Đếm ngược hạn cache prompt của luồng chính, và nhắc trước khi hết. Hạn và tuổi thọ (5 phút hay 1
+// giờ) lấy của engine: nó tính từ lúc request BẮT ĐẦU, và thấy cả request giữa hai lượt.
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface } from 'claude-code'
+import type { EngineInterface, SessionPromptCache } from 'claude-code'
 
 import { mmss } from './fmt'
 import { COUNTDOWN0 } from './initial'
 import { notifyOs, projectName } from './notify'
-import { OPT } from './opts'
+import { OPT, useTtl } from './opts'
 import { words } from './text'
 
 const countdown = atom({ plugin: 'session-meter', key: 'countdown' } as const, COUNTDOWN0)
 const busy = atom({ plugin: 'session-meter', key: 'busy' } as const, false)
 const notified = atom({ plugin: 'session-meter', key: 'notified' } as const, 0)
-
-/** Lượt chính đang chạy: đã gửi request chưa, và request cuối bắt đầu lúc nào. */
-export const mainTurn = { hasRequest: false, lastRequestAt: null as number | null }
 
 /**
  * Số giây đem ghi vào state. Chế độ phút làm tròn lên phút cho tới vùng đỏ, nên thanh chỉ
@@ -27,12 +24,17 @@ export const countdownText = (left: number): string =>
 
 export const countdownLevel = (left: number): 'red' | 'amber' | null => (left <= OPT.redS ? 'red' : left <= OPT.amberS ? 'amber' : null)
 
-/** Câu trả lời của luồng chính xong: hạn mới tính từ lúc request cuối bắt đầu. */
-export async function renewCache($: EngineInterface): Promise<void> {
-  const now = await $.clock.now()
-  const expiresAt = (mainTurn.lastRequestAt ?? now) + OPT.ttlMs
-  const left = Math.max(0, Math.floor((expiresAt - now) / 1000))
-  await update($, countdown, () => ({ expiresAt, left: visibleLeft(left) }))
+/** Hạn engine báo lần trước. Khác đi là có request mới; giữ nguyên thì không đè hạn giả của /hud demo. */
+let lease: number | null = null
+
+/** Theo hạn cache của engine; không có mục cache nào thì không đếm. */
+export async function followCache($: EngineInterface, cache: SessionPromptCache | undefined): Promise<void> {
+  if (cache) useTtl(cache.ttl)
+  const expiresAt = cache?.expiresAt ?? null
+  if (expiresAt === lease) return
+  lease = expiresAt
+  const left = expiresAt === null ? null : visibleLeft(Math.max(0, Math.floor((expiresAt - (await $.clock.now())) / 1000)))
+  await update($, countdown, () => ({ expiresAt, left }))
   await update($, notified, () => 0)
 }
 
@@ -43,6 +45,10 @@ export async function fakeExpiry($: EngineInterface, seconds: number): Promise<v
   await update($, notified, () => 0)
 }
 
+export async function isBusy($: EngineInterface): Promise<boolean> {
+  return read($, busy)
+}
+
 export async function setBusy($: EngineInterface, value: boolean): Promise<void> {
   if ((await read($, busy)) !== value) await update($, busy, () => value)
 }
@@ -50,10 +56,12 @@ export async function setBusy($: EngineInterface, value: boolean): Promise<void>
 /** Mỗi giây: số giây còn lại, và nhắc một lần ở mỗi mốc phút khi không có lượt đang chạy. */
 export async function tickCache($: EngineInterface): Promise<void> {
   const c = await read($, countdown)
-  if (c.expiresAt === null) return
+  // left 0: đã hiện "hết hạn", không còn gì để đếm hay nhắc cho tới request sau.
+  if (c.expiresAt === null || c.left === 0) return
   const left = Math.max(0, Math.floor((c.expiresAt - (await $.clock.now())) / 1000))
   const shown = visibleLeft(left)
-  if (shown !== c.left) await update($, countdown, p => ({ ...p, left: shown }))
+  // Hạn có thể vừa được dời trong lúc tính: số giây này là của hạn cũ, bỏ.
+  if (shown !== c.left) await update($, countdown, p => (p.expiresAt === c.expiresAt ? { ...p, left: shown } : p))
 
   const due = OPT.remindAt.filter(m => left > 0 && left <= m * 60)
   if (due.length === 0) return

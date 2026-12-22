@@ -39,7 +39,7 @@ new implementation: one mod instead of two, one ledger for every figure, and new
   pieces instead of wrapping onto a second line.
 - **Reminders:** a system notification before the cache expires. One alert per threshold: context at 70% and 85%,
   a plan limit at 80% and 95%, and a session budget you set.
-- **Agents panel:** running and finished subagents with model, effort, context, tokens, estimated cost and time.
+- **Agents panel:** running and finished subagents with model, effort, context, tokens, cost and time.
   A small level meter moves while an agent works. The panel opens by itself for the first subagent of a session.
 - **Line under each Agent call:** model · tokens · cost · time of that subagent.
 - **`/token`** and **`/spend`**: measure one task, and see the cost per day and per project across sessions.
@@ -78,8 +78,10 @@ readings. The script backs up the target file first.
 
 ## Usage
 
-The band appears after the first answer of a session. Click `×` to hide it until you type `/hud`. The Agents
-panel opens when the first subagent starts. Close it like any pane, and bring it back with `/hud open`.
+The band appears after the first answer of a session. Click `×` to hide it, and type `/hud` to bring it back. The
+Agents panel opens when the first subagent starts. Close it like any pane, and bring it back with `/hud open`.
+`/clear` and `/resume` start the figures over, because Claude Code then moves to another session: the band comes back
+after the next answer, and only new cost is counted in `/spend`.
 
 ## Commands
 
@@ -102,14 +104,12 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 | `band` | on, off | on |
 | `panel` | auto, manual, off | auto |
 | `rowCost` | on, off | on |
-| `cacheTtl` | 1h (subscription), 5m (API key) | 1h |
 | `countdown` | minutes, seconds | minutes |
 | `limits` | on, off | on |
 | `agentShare` | on, off | on |
 | `alerts` | on, off | on |
 | `budgetUsd` | a number, or empty | empty |
 | `utcOffset` | auto, or hours such as 7 | auto |
-| `subagentCacheTtl` | 5m, 1h | 5m |
 | `statusWrap` | on, off | on |
 
 ## How it works
@@ -117,9 +117,11 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 - **Ledger:** every hook writes into one ledger: turns, speed, costs, context, plan limits and subagents. The band,
   the panel and the commands only read it. A value is written only when it changes, so the band redraws about once
   a minute while you are idle.
-- **Costs:** the turn and session cost come from Claude Code's own cost ledger. Subagent costs and the subagent share
-  are estimated from token counts and list prices. The engine reports one cache write figure and does not split
-  5-minute from 1-hour writes, so the write price follows `cacheTtl` and `subagentCacheTtl`.
+- **Costs:** the cost of a turn, of the session and of each subagent comes from Claude Code's own cost ledger. A
+  subagent the engine does not list, such as one a workflow starts, is estimated from its token counts and list
+  prices. While nothing runs, the mod reads the ledger every 15 seconds and once more as the session ends, so cost
+  outside a turn, such as `/compact`, reaches `/spend` too.
+- **Context after `/compact`:** the band shows `–` until the next answer, because Claude Code has no new figure yet.
 - **Projects in `/spend`:** a project is the git repository holding the folder the session was opened in, so its
   worktrees and subfolders count toward it, and a `cd` in the shell moves nothing. Outside a repository it is that
   folder. The history is shared by all
@@ -127,7 +129,8 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 - **Status line wrap:** a `statusLine` command is not told how wide the terminal is, so its line is cut at the
   edge. When the line is wider than the terminal, the mod breaks it at ` | ` or ` · ` into more rows, as many as the
   footer allows. A line that fits, or one with no separator, is left as it is.
-- **Cache countdown:** the cache expires one TTL after the last main-thread request started, not after it ended.
+- **Cache countdown:** Claude Code reports when the cache expires and whether it lives 5 minutes or 1 hour. That is one
+  lifetime after the last main-thread request started, not after it ended. With nothing cached there is no countdown.
 - **Plan limits:** Claude Code updates a session's limits only when that session gets a response. The mod keeps the
   newest reading of all sessions in its store, so an idle session still shows what another session just saw. A
   reading only goes down when the server reports a reset.
@@ -148,7 +151,7 @@ Set them in `/plugin` or under `pluginConfigs` in `~/.claude/settings.json`.
 bash tools/check.sh
 ```
 
-The script runs `claude plugin validate`, `claude plugin test` (77 tests) and `tsc`. `tsc` needs the engine's type files, which Claude Code writes into the
+The script runs `claude plugin validate`, `claude plugin test` (99 tests) and `tsc`. `tsc` needs the engine's type files, which Claude Code writes into the
 mod folder when it loads the mod; without them that step is skipped, as it is on CI. CI runs the other two checks,
 plus `design-kit check-mod --strict` for contrast, overflow and text size on the terminal and the desktop.
 
