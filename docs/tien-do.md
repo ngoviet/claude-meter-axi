@@ -140,6 +140,9 @@ Kiểm: 99/99 trên 2.1.336 và 2.1.354, `check.sh` đạt, `design-kit check-mo
 `/clear`, subagent, `/resume`: `/spend` ghi 0,022297, tổng hai sổ của engine là 0,022298. Một agent độc lập soát lại và
 tìm ra lỗi hạn mức sau `/clear` cùng ba test yếu; đã sửa, rồi thử đột biến để chắc test bắt được.
 
+Phát hành là phiên bản 1.1.0 (chủ duyệt 23/12): tăng số giữa vì bỏ hai tuỳ chọn. Vẫn chưa có `release.yml`, nên không có tag
+hay GitHub release.
+
 Biết mà chưa sửa: subagent đang chạy lúc `/clear` không còn hàng trong khung, nên phần của nó trên thanh là ước tính.
 
 ## Lệnh

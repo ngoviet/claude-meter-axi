@@ -1,6 +1,6 @@
 {
   "name": "session-meter",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "A meter for Claude Code: band above the prompt (turn, speed, cost, cache countdown, plan limits, subagent share, context), a live Agents panel, a cost line under each Agent call, /token and /spend.",
   "author": {
     "name": "Ngô Đức Việt",
