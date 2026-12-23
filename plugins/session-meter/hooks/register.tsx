@@ -6,7 +6,20 @@
 //   band.tsx   thanh               panel.tsx  khung Agents        row.tsx    F: dòng dưới Agent
 //   hud.ts     lệnh /hud           initial.ts giá trị đầu của state
 //   statusline.ts  xuống dòng cho status line khi terminal hẹp
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import { checkAlerts } from './alerts'
+import { drawBand } from './band'
+import { isBusy, setBusy, tickCache } from './cache'
+import { hudCommand } from './hud'
+import { agentEnded, agentRequest, agentStarted, beginTurn, noteSpeed, syncUsage, tickAgents } from './ledger'
+import { OPT, PANE_ID, readOptions } from './opts'
+import { autoOpenPanel, drawPanel } from './panel'
+import { drawAgentRow } from './row'
+import { drawStatusLine } from './statusline'
+import { KEEP_DAYS, saveSpend, spendReport, unsaved } from './spend'
+import { pickLanguage } from './text'
+import { countRequest, tokenCommand } from './token'
 
 /**
  * Cộng vào phần chi phí chưa ghi của /spend. Phải lấy số trước rồi mới cộng: viết
@@ -26,18 +39,21 @@ const quietly = async (work: () => Promise<unknown>): Promise<void> => {
   }
 }
 
-import { checkAlerts } from './alerts'
-import { drawBand } from './band'
-import { mainTurn, renewCache, setBusy, tickCache } from './cache'
-import { hudCommand } from './hud'
-import { agentEnded, agentRequest, agentStarted, beginTurn, noteMainRequest, noteSpeed, primeMeter, syncUsage, tickAgents } from './ledger'
-import { OPT, PANE_ID, readOptions } from './opts'
-import { autoOpenPanel, drawPanel } from './panel'
-import { drawAgentRow } from './row'
-import { drawStatusLine } from './statusline'
-import { KEEP_DAYS, saveSpend, spendReport, unsaved } from './spend'
-import { pickLanguage } from './text'
-import { countRequest, tokenCommand } from './token'
+/** Giây giữa hai lần đọc lại sổ khi không có lượt nào chạy. */
+const IDLE_SYNC_S = 15
+let ticks = 0
+
+/**
+ * Mỗi giây. Lúc nghỉ không hook nào phát, nên lâu lâu tự đọc lại sổ: thấy hạn mức phiên khác vừa ghi,
+ * context vừa thu lại, và ghi khoản tiền phát sinh ngoài lượt (/compact, subagent chạy nền).
+ */
+async function tick($: EngineInterface): Promise<void> {
+  await tickCache($)
+  await tickAgents($)
+  if (++ticks % IDLE_SYNC_S !== 0 || (await isBusy($))) return
+  bank(await syncUsage($))
+  await saveSpend($)
+}
 
 export const register: Register = (on, options) => {
   readOptions(options)
@@ -45,19 +61,19 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     OPT.lang = await pickLanguage($)
-    await quietly(() => primeMeter($))
+    // Lần đọc đầu lấy số đã có trong sổ làm mốc (phiên mở lại bằng --resume).
+    await quietly(async () => bank(await syncUsage($)))
     await $.command.register({ name: 'hud', description: 'session-meter: show or hide the band; panel, open, demo <minutes>, width' })
     await $.command.register({ name: 'token', description: 'Measure a task: start [label], stop, or no argument for the running count' })
     await $.command.register({ name: 'spend', description: 'Cost per day and per project: /spend [days], default 7' })
-    $.clock.every(1000, async () => {
-      await tickCache($)
-      await tickAgents($)
-    })
+    $.clock.every(1000, () => quietly(() => tick($)))
     return started
   })
 
   on('session.end', async ($, e, next) => {
-    await saveSpend($).catch(() => undefined)
+    // Đọc sổ lần cuối: tiền phát sinh sau lượt cuối (vd /compact) chưa hook nào thấy.
+    await quietly(async () => bank(await syncUsage($)))
+    await quietly(() => saveSpend($))
     return next(e)
   })
 
@@ -72,7 +88,6 @@ export const register: Register = (on, options) => {
   on('turn.start', async ($, e, next) => {
     // Lượt của subagent cũng phát turn.start; chỉ lượt của luồng chính được đếm.
     if (e.agentId === undefined) {
-      mainTurn.hasRequest = false
       await quietly(async () => {
         bank(await beginTurn($))
         await setBusy($, true)
@@ -95,8 +110,6 @@ export const register: Register = (on, options) => {
       return result
     }
 
-    mainTurn.hasRequest = true
-    mainTurn.lastRequestAt = await $.clock.now()
     // Lặp tay: usage nằm ở giá trị trả về của generator, mà for await bỏ mất giá trị đó.
     // Tốc độ đo từ phần tử đầu tiên tới khi dừng, nên không tính lúc chờ token đầu.
     const it = next(e)[Symbol.asyncIterator]()
@@ -115,10 +128,7 @@ export const register: Register = (on, options) => {
     }
     const result = item.value
     await quietly(async () => {
-      if (result?.usage) {
-        await noteMainRequest($, result.usage.model || e.model, result.usage)
-        await countRequest($, result.usage)
-      }
+      if (result?.usage) await countRequest($, result.usage)
       bank(await syncUsage($))
       await checkAlerts($)
     })
@@ -133,8 +143,6 @@ export const register: Register = (on, options) => {
       bank(await syncUsage($))
       if (agentId === undefined) {
         await setBusy($, false)
-        // Lượt bị huỷ trước request đầu giữ hạn cache cũ, để nhắc vừa bắn không lặp lại.
-        if (mainTurn.hasRequest) await renewCache($)
         await checkAlerts($)
         await saveSpend($)
       }

@@ -38,7 +38,7 @@ mod thay cho hai, một sổ số liệu cho mọi con số, và hình vẽ mớ
   hẹp thì thanh bỏ bớt mục ít quan trọng nhất thay vì xuống dòng.
 - **Nhắc:** thông báo hệ thống trước khi cache hết hạn. Mỗi ngưỡng báo một lần: context 70% và 85%, hạn mức 80% và
   95%, và ngân sách phiên do anh đặt.
-- **Khung Agents:** subagent đang chạy và đã xong, kèm model, effort, context, token, chi phí ước tính và thời gian.
+- **Khung Agents:** subagent đang chạy và đã xong, kèm model, effort, context, token, chi phí và thời gian.
   Một đồng hồ mức nhỏ nhảy trong lúc agent làm việc. Khung tự mở khi subagent đầu tiên của phiên chạy.
 - **Dòng dưới mỗi lệnh gọi Agent:** model · token · chi phí · thời gian của subagent đó.
 - **`/token`** và **`/spend`**: đo một tác vụ, và xem chi phí theo ngày và dự án qua nhiều phiên.
@@ -75,8 +75,9 @@ và thêm `--write` để chép lịch sử `/spend` cùng số hạn mức. Scr
 
 ## Cách dùng
 
-Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để ẩn tới khi gõ `/hud`. Khung Agents tự mở khi subagent
-đầu tiên chạy. Đóng như mọi khung khác, mở lại bằng `/hud open`.
+Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để ẩn, gõ `/hud` để hiện lại. Khung Agents tự mở khi
+subagent đầu tiên chạy. Đóng như mọi khung khác, mở lại bằng `/hud open`. `/clear` và `/resume` làm số liệu tính lại
+từ đầu vì Claude Code chuyển sang phiên khác: thanh hiện lại sau câu trả lời kế tiếp, và `/spend` chỉ cộng tiền mới.
 
 ## Lệnh
 
@@ -99,31 +100,31 @@ Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để �
 | `band` | on, off | on |
 | `panel` | auto, manual, off | auto |
 | `rowCost` | on, off | on |
-| `cacheTtl` | 1h (gói thuê bao), 5m (API key) | 1h |
 | `countdown` | minutes, seconds | minutes |
 | `limits` | on, off | on |
 | `agentShare` | on, off | on |
 | `alerts` | on, off | on |
 | `budgetUsd` | một số, hoặc để trống | trống |
 | `utcOffset` | auto, hoặc số giờ như 7 | auto |
-| `subagentCacheTtl` | 5m, 1h | 5m |
 | `statusWrap` | on, off | on |
 
 ## Cách hoạt động
 
 - **Sổ số liệu:** mọi hook ghi vào một sổ chung: lượt, tốc độ, chi phí, context, hạn mức gói và subagent. Thanh,
   khung và các lệnh chỉ đọc sổ. Giá trị chỉ được ghi khi đổi, nên lúc nghỉ thanh vẽ lại khoảng mỗi phút một lần.
-- **Chi phí:** chi phí lượt và phiên lấy từ sổ chi phí của chính Claude Code. Chi phí subagent và phần của subagent
-  là ước tính theo số token và giá niêm yết. Engine chỉ báo một số ghi cache, không tách loại 5 phút với 1 giờ, nên
-  giá ghi cache theo `cacheTtl` và `subagentCacheTtl`.
+- **Chi phí:** chi phí của lượt, của phiên và của từng subagent lấy từ sổ chi phí của chính Claude Code. Subagent mà
+  engine không liệt kê, như agent do workflow mở, thì ước tính theo số token và giá niêm yết. Khi không có gì chạy, mod
+  đọc lại sổ mỗi 15 giây và một lần cuối lúc phiên kết thúc, nên tiền phát sinh ngoài lượt, như `/compact`, cũng vào
+  `/spend`.
+- **Context sau `/compact`:** thanh hiện `–` tới câu trả lời kế tiếp, vì Claude Code chưa có số mới.
 - **Dự án trong `/spend`:** dự án là kho git chứa thư mục phiên được mở, nên worktree và thư mục con của nó đều tính
   về đó, và lệnh `cd` trong shell không dời gì. Ngoài kho git thì là chính thư mục đó. Lịch sử dùng chung cho mọi phiên, và mỗi phiên cộng thêm mà không đè
   mất phần phiên khác vừa ghi.
 - **Xuống dòng cho status line:** lệnh `statusLine` không được báo terminal rộng bao nhiêu nên dòng của nó bị cắt ở
   mép. Khi dòng dài hơn bề ngang, mod ngắt nó ở ` | ` hoặc ` · ` thành nhiều dòng, nhiều nhất bằng số dòng chân trang
   cho phép. Dòng vừa, hoặc không có dấu phân cách, giữ nguyên.
-- **Đếm ngược cache:** cache hết hạn sau một TTL tính từ lúc request cuối của luồng chính bắt đầu, không phải lúc nó
-  xong.
+- **Đếm ngược cache:** Claude Code báo lúc cache hết hạn và cache sống 5 phút hay 1 giờ. Hạn tính từ lúc request cuối
+  của luồng chính bắt đầu, không phải lúc nó xong. Không có gì trong cache thì không đếm.
 - **Hạn mức gói:** Claude Code chỉ đổi số hạn mức của một phiên khi phiên đó nhận phản hồi. Mod giữ số đọc mới nhất
   của mọi phiên trong store, nên phiên đang nghỉ vẫn hiện số phiên khác vừa thấy. Số chỉ tụt khi máy chủ báo đã đặt
   lại.
@@ -144,7 +145,7 @@ Thanh hiện sau câu trả lời đầu tiên của phiên. Bấm `×` để �
 bash tools/check.sh
 ```
 
-Script chạy `claude plugin validate`, `claude plugin test` (77 test) và `tsc`. `tsc` cần tệp kiểu của engine, do
+Script chạy `claude plugin validate`, `claude plugin test` (99 test) và `tsc`. `tsc` cần tệp kiểu của engine, do
 Claude Code ghi vào thư mục mod khi nạp mod; không có thì bước này được bỏ qua, như trên CI. CI chạy hai bước còn
 lại, thêm `design-kit check-mod --strict` để kiểm tương phản, tràn dòng và cỡ chữ trên terminal và desktop.
 

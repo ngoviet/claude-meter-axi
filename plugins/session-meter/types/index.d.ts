@@ -10,13 +10,16 @@ export type Meter = {
   turnUsd: number | null
   /** Chi phí cả phiên (USD, sổ của engine). */
   totalUsd: number
+  /** Lúc phiên mà sổ này thuộc về bắt đầu (startedAt của engine); 0 khi chưa đọc sổ lần nào. */
+  startedAt: number
+  /** Số đã có trong sổ khi mod đọc lần đầu: tiền của những lần mở trước, không tính lại. */
+  startUsd: number
   /** totalUsd lúc lượt hiện tại bắt đầu. */
   usdAtTurn: number
-  /** Phần trăm context đang dùng. */
-  context: number
-  /** Chi phí ước tính theo bảng giá: luồng chính và subagent, để tính phần của subagent (G). */
-  mainEst: number
-  agentEst: number
+  /** Phần trăm context đang dùng; null khi engine chưa có số (phiên mới, hoặc vừa /compact). */
+  context: number | null
+  /** Phần của subagent trong chi phí từ startUsd tới giờ (USD), để tính G. */
+  agentUsd: number
 }
 
 /** Hạn cache prompt của luồng chính. */
@@ -35,13 +38,6 @@ export type Window = {
   resetsAt: number | null
   /** Còn bao lâu thì đầy theo tốc độ hiện tại; null khi không đầy trước giờ reset. */
   etaMs: number | null
-}
-
-/** Số hạn mức engine của phiên này thấy lần trước và lúc nó đổi (0: chưa biết). */
-export type Reading = {
-  resetsAt: string
-  percentUsed: number
-  at: number
 }
 
 /** Phép đo /token đang chạy. */
@@ -96,7 +92,6 @@ declare module 'claude-code' {
       busy: boolean
       notified: number
       windows: Window[]
-      readings: Record<string, Reading>
       fired: string[]
       tally: Tally | null
       agents: Agent[]

@@ -101,6 +101,50 @@ Repo này viết lại từ đầu hai mod của `ngoviet/claude-kit-axi` (sessi
 - Chưa kiểm trong phiên thật: các số mới của `/spend` và khung Agents sau khi nạp lại mod. Phiên đang mở không tự nạp lại
   mã mới.
 
+## Đợt rà soát (23/12/2026, nhánh `sua-doi-phien-va-so-lieu-engine`)
+
+Engine làm gì, đo bằng mod dò trong phiên thật (Haiku 5.5, trên 2.1.336 và 2.1.354):
+
+- `/clear`, `/resume`, `/branch` trong tiến trình xoá `$.state` nhưng giữ biến module, tráo sổ (`usage().startedAt` và
+  `cost` đổi) và **không** phát `session.start`. `session.end` có phát (`reason` là `clear` hoặc `resume`) trước khi
+  `$.state` bị xoá; lúc đó `usage()` còn trả đủ sổ cũ. `rateLimits` cũ được giữ lại, `promptCache` thì không.
+- `/compact`: tiền vào sổ nhưng không hook nào của mod phát tới lượt kế hoặc `session.end`; `context.percent` vắng tới
+  request sau. Hook `session.compact` của mod người dùng bị bỏ qua (`cc-plugin-sec-default` chạy trước).
+- SendMessage đánh thức subagent: `agent.spawn` phát lại với `tool_use_id` mới, `agentId` cũ.
+- `$.agent.list()` cho `cost.usd` cộng dồn và `contextWindowSize` của từng agent, đúng ngay khi `turn.step` xong.
+  Theo tài liệu kiểu, agent của workflow không có trong danh sách. Lúc thoát (`prompt_input_exit`) lệnh này ném lỗi.
+- `usage().promptCache` có hạn, tuổi thọ (`5m`/`1h`); vắng khi không có gì trong cache.
+- Bộ nạp mod chỉ theo `$` qua `import` vào khai báo `function`, không vào hàm mũi tên; `tsc` không báo lỗi này, `validate` có.
+- Tên tệp store là sha256 của `<tên mod>@inline`, không tính đường dẫn. **Chạy mod từ worktree là ghi vào store thật**:
+  muốn thử trong phiên thật thì chép ra ngoài và đổi tên mod.
+
+Đã sửa (mỗi lỗi có test trượt trên mã cũ):
+
+- [x] `/resume` trong tiến trình ghi lại toàn bộ chi phí cũ của phiên đó vào hôm nay (0,5 thành 50,5).
+- [x] Tiền phát sinh sau lượt cuối (`/compact`) mất khỏi `/spend`. Nay đọc sổ lần cuối ở `session.end` và mỗi 15 giây khi nghỉ.
+- [x] Phiên nghỉ không thấy hạn mức phiên khác vừa ghi, dù README nói có.
+- [x] Câu trả lời sổ về muộn đè số hạn mức cũ lên thanh và lên store chung. Số engine thấy lần trước nay ở biến module, vì
+  sau `/clear` engine vẫn giữ số cũ.
+- [x] Sau `/compact` thanh giữ phần trăm context cũ; nay hiện `–`.
+- [x] Đếm ngược cache theo hạn và tuổi thọ engine báo. Bỏ tuỳ chọn `cacheTtl` và `subagentCacheTtl`; cấu hình cũ còn
+  khoá này không gây lỗi (đã thử trong phiên thật).
+- [x] Giá Opus 5.6 rơi vào dòng $5/$25, cache read của Sonnet 5.6 gấp đôi. Bản 5.x mới hơn nay lấy giá của bản gần nhất.
+- [x] Subagent: chi phí và cửa sổ context lấy của engine, bảng giá chỉ còn cho agent engine không liệt kê; agent được đánh
+  thức giữ số đã cộng và dòng dưới lệnh gọi đầu.
+- [x] `/spend` làm tròn 4 chữ số ở mỗi lần ghi nên khoản nhỏ mất hẳn; nay 6 chữ số.
+- [x] Màu của status line mất ở chỗ xuống dòng. `tools/check.sh` nay xét cả mã thoát của `claude plugin test`.
+- Tối ưu: không có agent chạy thì nhịp mỗi giây không đọc danh sách agent; cache đã hết hạn thì thôi đếm; `/spend` đọc các ngày
+  song song.
+
+Kiểm: 99/99 trên 2.1.336 và 2.1.354, `check.sh` đạt, `design-kit check-mod --strict` 0 lỗi cứng. Phiên thật có lượt, `/compact`,
+`/clear`, subagent, `/resume`: `/spend` ghi 0,022297, tổng hai sổ của engine là 0,022298. Một agent độc lập soát lại và
+tìm ra lỗi hạn mức sau `/clear` cùng ba test yếu; đã sửa, rồi thử đột biến để chắc test bắt được.
+
+Phát hành là phiên bản 1.1.0 (chủ duyệt 23/12): tăng số giữa vì bỏ hai tuỳ chọn. Vẫn chưa có `release.yml`, nên không có tag
+hay GitHub release.
+
+Biết mà chưa sửa: subagent đang chạy lúc `/clear` không còn hàng trong khung, nên phần của nó trên thanh là ước tính.
+
 ## Lệnh
 
 - Kiểm: `bash tools/check.sh`.

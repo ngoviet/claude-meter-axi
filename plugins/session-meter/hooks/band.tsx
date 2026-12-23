@@ -34,7 +34,6 @@ const SACRIFICE: [id: string, how: 'short' | 'drop'][] = [
   ['share', 'drop'],
   ['week', 'drop'],
   ['speed', 'short'],
-  ['cost', 'short'],
   ['spend', 'drop'],
   ['speed', 'drop'],
   ['five', 'drop'],
@@ -84,11 +83,12 @@ export async function drawBand($: Parameters<BandHook>[0], e: Parameters<BandHoo
   const wins = OPT.isLimitsOn ? await read($, windows) : []
   const five = wins.find(x => x.kind === 'five_hour')
   const week = wins.find(x => x.kind === 'seven_day')
+  const ctxText = m.context === null ? '–' : m.context + '%'
   const winText = (x: Window) => windowLabel(x.kind) + ' ' + x.percent + '%' + (x.etaMs !== null ? ' ⚠' + duration(x.etaMs) : '')
 
   // Bề rộng ước theo ô: biểu tượng SVG 20px chiếm khoảng 3 ô trên desktop, ký hiệu ⚡ 2 ô.
   const ic = Svg ? 3 : 2
-  const cacheTone0 = level === 'red' || level === 'amber'
+  const cacheTone = level === null ? undefined : TONE[level]
   const pieces = fit(
     [
       { id: 'turn', full: w.turn.length + 1 + String(m.turn).length, short: 2 + String(m.turn).length, isShort: false, isOn: true },
@@ -99,17 +99,16 @@ export async function drawBand($: Parameters<BandHook>[0], e: Parameters<BandHoo
       { id: 'five', full: five ? winText(five).length : 0, isShort: false, isOn: five !== undefined },
       { id: 'week', full: week ? winText(week).length : 0, isShort: false, isOn: week !== undefined },
       { id: 'share', full: share === null ? 0 : w.agentsShort.length + 2 + String(share).length, isShort: false, isOn: share !== null },
-      { id: 'ctx', full: (Svg ? ic : 3) + 2 + String(m.context).length, isShort: false, isOn: true },
+      { id: 'ctx', full: (Svg ? ic : 3) + 1 + ctxText.length, isShort: false, isOn: true },
     ],
     e.props.bodyColumns,
-    2 + (cacheTone0 ? 2 : 0) + 2 * GAP + GAP + 2,
+    2 + (cacheTone ? 2 : 0) + 2 * GAP + GAP + 2,
   )
   const on = (id: string) => pieces.find(p => p.id === id)?.isOn === true
   const short = (id: string) => pieces.find(p => p.id === id)?.isShort === true
   lastBand.columns = e.props.bodyColumns
   lastBand.kept = pieces.filter(p => p.isOn).map(p => p.id)
   const icon = e.props.bodyColumns < 60 ? 16 : 20
-  const cacheTone = level === 'red' ? TONE.red : level === 'amber' ? TONE.amber : undefined
 
   const item = (key: string, children: RenderChildren) => (
     <Box key={key} flexDirection="row" alignItems="center" columnGap={1} flexShrink={0}>
@@ -154,8 +153,8 @@ export async function drawBand($: Parameters<BandHook>[0], e: Parameters<BandHoo
       {share !== null && on('share') ? item('share', [<Text key="l" dimColor>{w.agentsShort}</Text>, <Text key="v" bold>{share + '%'}</Text>]) : null}
       <Box flexGrow={1} flexShrink={1} />
       {item('ctx', [
-        Svg ? <Svg key="i" source={contextSvg(m.context)} alt={'context ' + m.context + '%'} width={icon} height={icon} /> : <Text key="i" dimColor>ctx</Text>,
-        <Text key="v" bold>{m.context + '%'}</Text>,
+        Svg ? <Svg key="i" source={contextSvg(m.context ?? 0)} alt={'context ' + ctxText} width={icon} height={icon} /> : <Text key="i" dimColor>ctx</Text>,
+        <Text key="v" bold>{ctxText}</Text>,
       ])}
       <Button key="hide" label="×" role="dismiss" plain dimColor onPress={() => update($, view, v => ({ ...v, isBandHidden: true }))} />
     </Box>

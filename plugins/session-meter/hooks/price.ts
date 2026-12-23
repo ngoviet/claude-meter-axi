@@ -1,31 +1,34 @@
-// Bảng giá model (USD cho mỗi triệu token) và cửa sổ context. Engine chỉ báo token cho từng
-// request, không báo tiền, nên chi phí của subagent và phần chia G là ước tính theo bảng này.
+// Bảng giá model (USD cho mỗi triệu token) và cửa sổ context, chỉ dùng khi engine không có số: nó
+// liệt kê chi phí và cửa sổ của từng subagent ($.agent.list), trừ agent của workflow và các nhánh
+// nội bộ. Agent loại đó được ước theo bảng này.
 // Nguồn: skill claude-api đi kèm Claude Code 2.1.332, đối chiếu 28/11/2026. Đối chiếu lại 18/12/2026
 // với bảng model nằm trong chính Claude Code 2.1.336 (`pricing_tiers` và `context.window` của từng
 // model; mở bằng `grep -a` trên claude.exe): giá ghi cache 5 phút là 1,25 lần và 1 giờ là 2 lần giá
-// input ở mọi bậc, nên chỉ cần ba số input, output, read cho mỗi dòng dưới đây.
-import { OPT } from './opts'
+// input ở mọi bậc, nên chỉ cần ba số input, output, read cho mỗi dòng dưới đây. Opus 5.6 và
+// Sonnet 5.6: skill claude-api của 2.1.354, đối chiếu 23/12/2026.
 
 type Rate = { input: number; output: number; read: number }
 
-// Đúng bản phát hành đứng trước, họ model đứng sau; không khớp gì thì tính như Opus 5.5.
+// Đúng bản phát hành đứng trước, họ model đứng sau; không khớp gì thì tính như Opus 5.6. Khoảng số
+// phụ mở tới 9: bản mới hơn chưa có dòng riêng lấy giá của bản gần nhất, không rơi xuống đời 4.x.
+const HAIKU_5 = /haiku-5-[5-9]/
 const RATES: [RegExp, Rate][] = [
-  [/(fable|mythos)-5-2/, { input: 8, output: 40, read: 0.2 }],
+  [/(fable|mythos)-5-[2-9]/, { input: 8, output: 40, read: 0.2 }],
   // Fable 5.1 và Mythos 5.1 cùng giá với Fable 5 nhưng cache read $0,25 chứ không phải $1.
   [/(fable|mythos)-5-1/, { input: 10, output: 50, read: 0.25 }],
-  [/opus-5-5/, { input: 4, output: 20, read: 0.2 }],
-  [/sonnet-5-5/, { input: 2, output: 10, read: 0.1 }],
+  [/opus-5-[5-9]/, { input: 4, output: 20, read: 0.2 }],
+  [/sonnet-5-[5-9]/, { input: 2, output: 10, read: 0.1 }],
   // Sonnet 5 cùng giá input/output với 5.5 (khác ở cache read); không có dòng này nó rơi xuống
   // dòng /sonnet/ của Sonnet 4.x ($3/$15) và bị ước cao hơn 50%.
   [/sonnet-5/, { input: 2, output: 10, read: 0.2 }],
-  [/haiku-5-5/, { input: 0.1, output: 0.5, read: 0.01 }],
+  [HAIKU_5, { input: 0.1, output: 0.5, read: 0.01 }],
   [/fable|mythos/, { input: 10, output: 50, read: 1 }],
   [/opus/, { input: 5, output: 25, read: 0.5 }],
   [/sonnet/, { input: 3, output: 15, read: 0.3 }],
   [/haiku/, { input: 1, output: 5, read: 0.1 }],
 ]
 const DEFAULT_RATE: Rate = { input: 4, output: 20, read: 0.2 }
-/** Haiku 5.5 có giá riêng cho request mà prompt (input + đọc + ghi cache) quá 100K token. */
+/** Haiku 5.5 trở lên có giá riêng cho request mà prompt (input + đọc + ghi cache) quá 100K token. */
 const HAIKU_LONG: Rate = { input: 0.5, output: 2.5, read: 0.05 }
 
 export type Usage = {
@@ -33,6 +36,8 @@ export type Usage = {
   output_tokens: number
   cache_read_input_tokens: number
   cache_creation_input_tokens: number
+  /** Phần của cache_creation_input_tokens ghi cho một giờ; vắng khi không rõ tuổi thọ. */
+  ephemeral_1h_input_tokens?: number
 }
 
 const n = (v: number | undefined): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
@@ -42,23 +47,22 @@ export const tokensOf = (u: Usage): number =>
 
 const rateOf = (model: string, prompt: number | null): Rate => {
   const id = model.toLowerCase()
-  if (prompt !== null && prompt > 100_000 && id.includes('haiku-5-5')) return HAIKU_LONG
+  if (prompt !== null && prompt > 100_000 && HAIKU_5.test(id)) return HAIKU_LONG
   for (const [re, rate] of RATES) if (re.test(id)) return rate
   return DEFAULT_RATE
 }
 
 /**
- * USD của một usage. `writeMult`: giá ghi cache so với giá input (1,25 loại 5 phút, 2 loại 1 giờ).
+ * USD của một usage. Ghi cache một giờ giá gấp 2 input, phần còn lại 1,25 (như /cost của engine).
  * `perRequest`: usage của một request (bậc giá theo độ dài prompt áp được); false cho tổng cả lượt.
  */
-export const priceOf = (model: string, u: Usage, writeMult: number, perRequest: boolean): number => {
+export const priceOf = (model: string, u: Usage, perRequest: boolean): number => {
   const prompt = n(u.input_tokens) + n(u.cache_read_input_tokens) + n(u.cache_creation_input_tokens)
   const r = rateOf(model, perRequest ? prompt : null)
-  return (n(u.input_tokens) * r.input + n(u.output_tokens) * r.output + n(u.cache_read_input_tokens) * r.read + n(u.cache_creation_input_tokens) * r.input * writeMult) / 1e6
+  const hourly = n(u.ephemeral_1h_input_tokens)
+  const write = (n(u.cache_creation_input_tokens) - hourly) * 1.25 + hourly * 2
+  return ((n(u.input_tokens) + write) * r.input + n(u.output_tokens) * r.output + n(u.cache_read_input_tokens) * r.read) / 1e6
 }
-
-/** Giá ghi cache của luồng chính theo TTL đã chọn. */
-export const mainWriteMult = (): number => (OPT.ttlMs > 300_000 ? 2 : 1.25)
 
 /**
  * Cửa sổ mặc định 200K theo bảng model của Claude Code: Claude 3, Haiku 4.x, Opus 4 đến 4.6 và

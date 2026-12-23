@@ -58,3 +58,10 @@ test('" · " also separates, and each line of a two-line output wraps on its own
   const out = wrapStatus('short\nalpha · beta · gamma', 12, 5)
   expect(out).toBe('short\nalpha · beta' + E + '[0m\ngamma')
 })
+
+test('a colour that spans a break is carried onto the next row', async () => {
+  const green = E + '[32m'
+  expect(wrapStatus(green + 'alpha | beta' + E + '[0m', 10, 3)).toBe(green + 'alpha' + E + '[0m\n' + green + 'beta' + E + '[0m')
+  // Màu mở trong chính dấu phân cách cũng thuộc về đoạn sau.
+  expect(wrapStatus('alpha ' + dim('|') + green + ' beta', 10, 3)).toBe('alpha' + E + '[0m\n' + green + 'beta')
+})

@@ -16,7 +16,7 @@ const fired = atom({ plugin: 'session-meter', key: 'fired' } as const, [] as str
 const meter = atom({ plugin: 'session-meter', key: 'meter' } as const, METER0)
 const windows = atom({ plugin: 'session-meter', key: 'windows' } as const, [] as Window[])
 
-export const CONTEXT_MARKS = [70, 85]
+const CONTEXT_MARKS = [70, 85]
 export const LIMIT_MARKS = [80, 95]
 const BUDGET_MARKS = [75, 100]
 const CONTEXT_REARM = 50
@@ -43,8 +43,10 @@ export async function checkAlerts($: EngineInterface): Promise<void> {
   const w = words()
   const m = await read($, meter)
 
-  if (m.context < CONTEXT_REARM) await forget($, k => k.startsWith('ctx:'))
-  for (const mark of CONTEXT_MARKS) if (m.context >= mark) await once($, 'ctx:' + mark, w.contextHit(m.context), mark === CONTEXT_MARKS[1])
+  // Chưa có số (vừa /compact) tính như trống: hội thoại đã thu lại.
+  const context = m.context ?? 0
+  if (context < CONTEXT_REARM) await forget($, k => k.startsWith('ctx:'))
+  for (const mark of CONTEXT_MARKS) if (context >= mark) await once($, 'ctx:' + mark, w.contextHit(context), mark === CONTEXT_MARKS[1])
 
   const at = await $.clock.now()
   const list = await read($, windows)

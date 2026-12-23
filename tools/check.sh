@@ -15,8 +15,10 @@ printf '%s\n' "$out" | grep -E "✔|✘|warning|error TS" || true
 printf '%s\n' "$out" | grep -q "error TS" && bad=1
 
 say "test"
-out="$(claude plugin test "$mod" 2>&1)"
+out="$(claude plugin test "$mod" 2>&1)"; code=$?
 printf '%s\n' "$out" | grep -E "^ *[0-9]+ (pass|fail)|^\(fail\)|error" || true
+# Mã thoát bắt cả lỗi ngoài test (tệp không nạp được, reject không ai bắt).
+[ $code -eq 0 ] || bad=1
 printf '%s\n' "$out" | grep -qE "^ *0 fail" || bad=1
 
 # tsc cần tệp kiểu của engine. Engine ghi chúng vào thư mục mod khi nạp mod, nên dùng bộ đó
